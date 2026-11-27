@@ -1,0 +1,38 @@
+
+package com.traceback.app.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.traceback.app.data.entity.Item
+import com.traceback.app.data.repository.ItemRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
+
+class ItemViewModel(
+    private val repository: ItemRepository
+) : ViewModel() {
+
+    val allItems: Flow<List<Item>> = repository.allItems
+
+    fun insertItem(item: Item) {
+        viewModelScope.launch {
+            repository.insertItem(item)
+        }
+    }
+
+    fun updateItem(item: Item) {
+        viewModelScope.launch {
+            repository.updateItem(item)
+        }
+    }
+
+    fun deleteItem(item: Item) {
+        viewModelScope.launch {
+            repository.deleteItem(item)
+        }
+    }
+
+    suspend fun getItemById(id: Int): Item? {
+        return repository.getItemById(id)
+    }
+}
