@@ -1,29 +1,113 @@
+
 package com.traceback.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
-import com.traceback.app.ui.TraceBackTheme
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+
+
+data class Belonging(
+    val name: String,
+    val location: String,
+    val description: String
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+
         setContent {
-            TraceBackTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
-                        modifier = Modifier.padding(innerPadding)
-                    )
+            MaterialTheme {
+                TraceBackApp()
+            }
+        }
+    }
+}
+
+@Composable
+fun TraceBackApp() {
+    var selectedTab by rememberSaveable {
+        mutableStateOf("Home")
+    }
+
+    var showAddScreen by rememberSaveable {
+        mutableStateOf(false)
+    }
+
+    val belongings = remember {
+        mutableStateListOf(
+            Belonging("House Keys", "Bedroom", "Inside the drawer"),
+            Belonging("Wallet", "Living Room", "On the table"),
+            Belonging("Headphones", "Study Desk", "Beside the monitor")
+        )
+    }
+
+    Scaffold(
+        bottomBar = {
+            if (!showAddScreen) {
+                NavigationBar {
+                    listOf("Home", "History", "Reminders").forEach { tab ->
+                        NavigationBarItem(
+                            selected = selectedTab == tab,
+                            onClick = { selectedTab = tab },
+                            icon = {
+                                Text(
+                                    when (tab) {
+                                        "Home" -> "⌂"
+                                        "History" -> "↶"
+                                        else -> "◷"
+                                    }
+                                )
+                            },
+                            label = { Text(tab) }
+                        )
+                    }
+                }
+            }
+        },
+        floatingActionButton = {
+            if (!showAddScreen && selectedTab == "Home") {
+                FloatingActionButton(
+                    onClick = { showAddScreen = true }
+                ) {
+                    Text("+")
+                }
+            }
+        }
+    ) { innerPadding ->
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            if (showAddScreen) {
+                AddItemScreen(
+                    onBack = {
+                        showAddScreen = false
+                    },
+                    onSave = { item ->
+                        belongings.add(item)
+                        showAddScreen = false
+                        selectedTab = "Home"
+                    }
+                )
+            } else {
+                when (selectedTab) {
+                    "Home" -> HomeScreen(belongings)
+                    "History" -> PlaceholderScreen("Item History")
+                    "Reminders" -> PlaceholderScreen("Your Reminders")
                 }
             }
         }
@@ -31,17 +115,194 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
+fun HomeScreen(belongings: List<Belonging>) {
+    var searchQuery by rememberSaveable {
+        mutableStateOf("")
+    }
+
+    val filteredItems = belongings.filter {
+        it.name.contains(searchQuery, ignoreCase = true) ||
+                it.location.contains(searchQuery, ignoreCase = true)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(20.dp)
+    ) {
+        Text(
+            text = "TraceBack",
+            style = MaterialTheme.typography.headlineLarge,
+            fontWeight = FontWeight.Bold
+        )
+
+        Text(
+            text = "Never forget where you put your things.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = {
+                Text("Search your belongings...")
+            },
+            singleLine = true
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Text(
+            text = "My Belongings (${belongings.size})",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        if (filteredItems.isEmpty()) {
+            Text(
+                text = "No belongings found.",
+                modifier = Modifier.padding(vertical = 24.dp)
+            )
+        } else {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(filteredItems) { item ->
+                    ItemCard(item)
+                }
+            }
+        }
+    }
 }
 
-@Preview(showBackground = true)
 @Composable
-fun GreetingPreview() {
-    TraceBackTheme {
-        Greeting("Android")
+fun ItemCard(item: Belonging) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp)
+        ) {
+            Text(
+                text = item.name,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text("📍 ${item.location}")
+
+            Text(
+                text = item.description,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+fun AddItemScreen(
+    onBack: () -> Unit,
+    onSave: (Belonging) -> Unit
+) {
+    var name by rememberSaveable {
+        mutableStateOf("")
+    }
+
+    var location by rememberSaveable {
+        mutableStateOf("")
+    }
+
+    var description by rememberSaveable {
+        mutableStateOf("")
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(20.dp)
+    ) {
+        TextButton(onClick = onBack) {
+            Text("← Back")
+        }
+
+        Text(
+            text = "Add Belonging",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text("Item Name") },
+            placeholder = { Text("Example: House Keys") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        OutlinedTextField(
+            value = location,
+            onValueChange = { location = it },
+            label = { Text("Location") },
+            placeholder = { Text("Example: Bedroom") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        OutlinedTextField(
+            value = description,
+            onValueChange = { description = it },
+            label = { Text("Additional Details") },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 3
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Button(
+            onClick = {
+                onSave(
+                    Belonging(
+                        name = name.trim(),
+                        location = location.trim(),
+                        description = description.trim()
+                    )
+                )
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = name.isNotBlank() && location.isNotBlank()
+        ) {
+            Text("Save Belonging")
+        }
+    }
+}
+
+@Composable
+fun PlaceholderScreen(title: String) {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "$title\nComing soon!",
+            style = MaterialTheme.typography.headlineSmall
+        )
     }
 }
