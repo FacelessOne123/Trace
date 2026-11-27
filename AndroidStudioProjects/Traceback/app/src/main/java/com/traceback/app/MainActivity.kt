@@ -4,6 +4,7 @@ package com.traceback.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.lifecycle.ViewModelProvider
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -15,28 +16,37 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-
-
-data class Belonging(
-    val name: String,
-    val location: String,
-    val description: String
-)
+import com.traceback.app.data.database.DatabaseProvider
+import com.traceback.app.data.entity.Item
+import com.traceback.app.data.repository.ItemRepository
+import com.traceback.app.viewmodel.ItemViewModel
+import com.traceback.app.viewmodel.ItemViewModelFactory
 
 class MainActivity : ComponentActivity() {
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        val database = DatabaseProvider.getDatabase(applicationContext)
+        val repository = ItemRepository(database.itemDao())
+        val factory = ItemViewModelFactory(repository)
+
+        val itemViewModel = ViewModelProvider(
+            this,
+            factory
+        )[ItemViewModel::class.java]
+
         setContent {
             MaterialTheme {
-                TraceBackApp()
+                TraceBackApp(itemViewModel)
             }
         }
     }
 }
 
 @Composable
-fun TraceBackApp() {
+fun TraceBackApp(itemViewModel: ItemViewModel) {
+
     var selectedTab by rememberSaveable {
         mutableStateOf("Home")
     }
@@ -45,13 +55,9 @@ fun TraceBackApp() {
         mutableStateOf(false)
     }
 
-    val belongings = remember {
-        mutableStateListOf(
-            Belonging("House Keys", "Bedroom", "Inside the drawer"),
-            Belonging("Wallet", "Living Room", "On the table"),
-            Belonging("Headphones", "Study Desk", "Beside the monitor")
-        )
-    }
+    val belongings by itemViewModel.allItems.collectAsState(
+        initial = emptyList()
+    )
 
     Scaffold(
         bottomBar = {
@@ -98,7 +104,7 @@ fun TraceBackApp() {
                         showAddScreen = false
                     },
                     onSave = { item ->
-                        belongings.add(item)
+                        itemViewModel.insertItem(item)
                         showAddScreen = false
                         selectedTab = "Home"
                     }
@@ -115,7 +121,8 @@ fun TraceBackApp() {
 }
 
 @Composable
-fun HomeScreen(belongings: List<Belonging>) {
+fun HomeScreen(belongings: List<Item>) {
+
     var searchQuery by rememberSaveable {
         mutableStateOf("")
     }
@@ -130,6 +137,7 @@ fun HomeScreen(belongings: List<Belonging>) {
             .fillMaxSize()
             .padding(20.dp)
     ) {
+
         Text(
             text = "TraceBack",
             style = MaterialTheme.typography.headlineLarge,
@@ -181,7 +189,8 @@ fun HomeScreen(belongings: List<Belonging>) {
 }
 
 @Composable
-fun ItemCard(item: Belonging) {
+fun ItemCard(item: Item) {
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -213,8 +222,9 @@ fun ItemCard(item: Belonging) {
 @Composable
 fun AddItemScreen(
     onBack: () -> Unit,
-    onSave: (Belonging) -> Unit
+    onSave: (Item) -> Unit
 ) {
+
     var name by rememberSaveable {
         mutableStateOf("")
     }
@@ -232,6 +242,7 @@ fun AddItemScreen(
             .fillMaxSize()
             .padding(20.dp)
     ) {
+
         TextButton(onClick = onBack) {
             Text("← Back")
         }
@@ -279,7 +290,7 @@ fun AddItemScreen(
         Button(
             onClick = {
                 onSave(
-                    Belonging(
+                    Item(
                         name = name.trim(),
                         location = location.trim(),
                         description = description.trim()
@@ -296,6 +307,7 @@ fun AddItemScreen(
 
 @Composable
 fun PlaceholderScreen(title: String) {
+
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
