@@ -20,11 +20,35 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = file(
+                providers.gradleProperty("TRACEBACK_STORE_FILE").get()
+            )
+            storePassword = providers.gradleProperty(
+                "TRACEBACK_STORE_PASSWORD"
+            ).get()
+            keyAlias = providers.gradleProperty(
+                "TRACEBACK_KEY_ALIAS"
+            ).get()
+            keyPassword = providers.gradleProperty(
+                "TRACEBACK_KEY_PASSWORD"
+            ).get()
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("release")
+
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                packageScope = setOf(
+                    "androidx.**",
+                    "kotlin.**",
+                    "kotlinx.**",
+                    "com.traceback.app.**"
+                )
             }
         }
     }
