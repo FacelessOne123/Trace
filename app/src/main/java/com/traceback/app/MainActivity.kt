@@ -40,12 +40,13 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import java.util.Calendar
+import com.traceback.app.notifications.NotificationHelper
 
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
+        
         val database = DatabaseProvider.getDatabase(applicationContext)
         val repository = ItemRepository(
         database.itemDao(),
@@ -58,7 +59,7 @@ class MainActivity : ComponentActivity() {
             this,
             factory
         )[ItemViewModel::class.java]
-
+        NotificationHelper.createNotificationChannel(this)
         setContent {
             MaterialTheme {
                 TraceBackApp(itemViewModel)
