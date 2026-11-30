@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.Flow
 interface ReminderDao {
 
     @Insert
-    suspend fun insertReminder(reminder: Reminder)
+    suspend fun insertReminder(reminder: Reminder): Long
 
     @Query("SELECT * FROM reminders ORDER BY reminderTime ASC")
     fun getAllReminders(): Flow<List<Reminder>>

@@ -43,6 +43,8 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import java.util.Calendar
 import com.traceback.app.notifications.NotificationHelper
+import androidx.compose.ui.platform.LocalContext
+import com.traceback.app.notifications.ReminderScheduler
 
 class MainActivity : ComponentActivity() {
 
@@ -180,22 +182,33 @@ if (selectedItem != null) {
             }
         )
         "History" -> HistoryScreen(history)
+        
         "Reminders" -> ReminderScreen(
         reminders = reminders,
         onAddReminder = { reminder ->
-        itemViewModel.insertReminder(reminder)
+        itemViewModel.insertReminder(reminder) { savedReminder ->
+            ReminderScheduler.schedule(context, savedReminder)
+        }
     },
         onToggleComplete = { reminder ->
-        itemViewModel.updateReminder(
-            reminder.copy(isCompleted = !reminder.isCompleted)
+        val updatedReminder = reminder.copy(
+            isCompleted = !reminder.isCompleted
         )
+
+        itemViewModel.updateReminder(updatedReminder)
+
+        if (updatedReminder.isCompleted) {
+            ReminderScheduler.cancel(context, reminder.id)
+        } else {
+            ReminderScheduler.schedule(context, updatedReminder)
+        }
     },
         onDelete = { reminder ->
         itemViewModel.deleteReminder(reminder)
+        ReminderScheduler.cancel(context, reminder.id)
     }
 )
-        "Settings" -> SettingsScreen("Settings")
-    }
+
 }
 
     }

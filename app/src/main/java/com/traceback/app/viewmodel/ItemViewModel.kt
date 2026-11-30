@@ -40,11 +40,16 @@ class ItemViewModel(
         }
     }
 
-    fun insertReminder(reminder: Reminder) {
-        viewModelScope.launch {
-            repository.insertReminder(reminder)
-        }
+    fun insertReminder(
+    reminder: Reminder,
+    onSaved: (Reminder) -> Unit
+)   {
+    viewModelScope.launch {
+        val newId = repository.insertReminder(reminder)
+
+        onSaved(reminder.copy(id = newId.toInt()))
     }
+}
 
     fun updateReminder(reminder: Reminder) {
         viewModelScope.launch {

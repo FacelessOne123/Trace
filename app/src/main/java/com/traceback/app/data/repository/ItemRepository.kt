@@ -48,8 +48,8 @@ class ItemRepository(
         itemDao.deleteItem(item)
     }
 
-    suspend fun insertReminder(reminder: Reminder) {
-        reminderDao.insertReminder(reminder)
+    suspend fun insertReminder(reminder: Reminder): Long {
+    return reminderDao.insertReminder(reminder)
     }
 
     suspend fun updateReminder(reminder: Reminder) {
