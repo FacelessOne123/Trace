@@ -30,6 +30,16 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.traceback.app.data.entity.Reminder
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import java.util.Calendar
 
 class MainActivity : ComponentActivity() {
 
@@ -77,6 +87,10 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
     )
 
     val history by itemViewModel.allHistory.collectAsState(
+    initial = emptyList()
+)
+
+    val reminders by itemViewModel.allReminders.collectAsState(
     initial = emptyList()
 )
 
@@ -155,7 +169,20 @@ if (selectedItem != null) {
             }
         )
         "History" -> HistoryScreen(history)
-        "Reminders" -> PlaceholderScreen("Your Reminders")
+        "Reminders" -> ReminderScreen(
+        reminders = reminders,
+        onAddReminder = { reminder ->
+        itemViewModel.insertReminder(reminder)
+    },
+        onToggleComplete = { reminder ->
+        itemViewModel.updateReminder(
+            reminder.copy(isCompleted = !reminder.isCompleted)
+        )
+    },
+        onDelete = { reminder ->
+        itemViewModel.deleteReminder(reminder)
+    }
+)
         "Settings" -> SettingsScreen("Settings")
     }
 }
@@ -671,6 +698,197 @@ fun SettingsScreen(title: String) {
         }
     }
 }
+
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ReminderScreen(
+    reminders: List<Reminder>,
+    onAddReminder: (Reminder) -> Unit,
+    onToggleComplete: (Reminder) -> Unit,
+    onDelete: (Reminder) -> Unit
+) {
+    var title by rememberSaveable { mutableStateOf("") }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
+
+    val dateState = rememberDatePickerState(
+        initialSelectedDateMillis = System.currentTimeMillis()
+    )
+
+    val timeState = rememberTimePickerState()
+
+    var selectedDate by remember {
+        mutableLongStateOf(System.currentTimeMillis())
+    }
+
+    var selectedHour by remember { mutableIntStateOf(timeState.hour) }
+    var selectedMinute by remember { mutableIntStateOf(timeState.minute) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp)
+    ) {
+        Text(
+            text = "Your Reminders",
+            style = MaterialTheme.typography.headlineMedium
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it },
+            label = { Text("Reminder title") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Button(
+            onClick = { showDatePicker = true },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Choose Date")
+        }
+
+        Button(
+            onClick = { showTimePicker = true },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Choose Time")
+        }
+
+        Button(
+            onClick = {
+                val calendar = Calendar.getInstance().apply {
+                    timeInMillis = selectedDate
+                    set(Calendar.HOUR_OF_DAY, selectedHour)
+                    set(Calendar.MINUTE, selectedMinute)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+
+                if (title.isNotBlank()) {
+                    onAddReminder(
+                        Reminder(
+                            title = title.trim(),
+                            reminderTime = calendar.timeInMillis
+                        )
+                    )
+                    title = ""
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = title.isNotBlank()
+        ) {
+            Text("Save Reminder")
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Text(
+            text = "Saved Reminders",
+            style = MaterialTheme.typography.titleLarge
+        )
+
+        LazyColumn {
+            items(reminders, key = { it.id }) { reminder ->
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = reminder.isCompleted,
+                            onCheckedChange = {
+                                onToggleComplete(reminder)
+                            }
+                        )
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(reminder.title)
+
+                            Text(
+                                text = java.text.SimpleDateFormat(
+                                    "MMM dd, yyyy • hh:mm a",
+                                    java.util.Locale.getDefault()
+                                ).format(java.util.Date(reminder.reminderTime))
+                            )
+
+                            Text(
+                                if (reminder.isCompleted) "Completed" else "Pending"
+                            )
+                        }
+
+                        IconButton(onClick = { onDelete(reminder) }) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Delete reminder"
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showDatePicker) {
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    dateState.selectedDateMillis?.let {
+                        selectedDate = it
+                    }
+                    showDatePicker = false
+                }) {
+                    Text("Confirm")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("Cancel")
+                }
+            }
+        ) {
+            DatePicker(state = dateState)
+        }
+    }
+
+    if (showTimePicker) {
+        AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            title = { Text("Choose Time") },
+            text = {
+                TimePicker(state = timeState)
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    selectedHour = timeState.hour
+                    selectedMinute = timeState.minute
+                    showTimePicker = false
+                }) {
+                    Text("Confirm")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimePicker = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+}
+
 
 
 @Composable
