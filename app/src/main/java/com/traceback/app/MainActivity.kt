@@ -39,7 +39,8 @@ class MainActivity : ComponentActivity() {
         val database = DatabaseProvider.getDatabase(applicationContext)
         val repository = ItemRepository(
         database.itemDao(),
-        database.itemHistoryDao()
+        database.itemHistoryDao(),
+        database.reminderDao()
 )
         val factory = ItemViewModelFactory(repository)
 

@@ -3,19 +3,25 @@ package com.traceback.app.data.repository
 
 import com.traceback.app.data.dao.ItemDao
 import com.traceback.app.data.dao.ItemHistoryDao
+import com.traceback.app.data.dao.ReminderDao
 import com.traceback.app.data.entity.Item
 import com.traceback.app.data.entity.ItemHistory
+import com.traceback.app.data.entity.Reminder
 import kotlinx.coroutines.flow.Flow
 
 class ItemRepository(
     private val itemDao: ItemDao,
-    private val historyDao: ItemHistoryDao
+    private val historyDao: ItemHistoryDao,
+    private val reminderDao: ReminderDao
 ) {
 
     val allItems: Flow<List<Item>> = itemDao.getAllItems()
 
     val allHistory: Flow<List<ItemHistory>> =
         historyDao.getAllHistory()
+
+    val allReminders: Flow<List<Reminder>> =
+        reminderDao.getAllReminders()
 
     suspend fun insertItem(item: Item) {
         itemDao.insertItem(item)
@@ -42,7 +48,15 @@ class ItemRepository(
         itemDao.deleteItem(item)
     }
 
-    suspend fun getItemById(id: Int): Item? {
-        return itemDao.getItemById(id)
+    suspend fun insertReminder(reminder: Reminder) {
+        reminderDao.insertReminder(reminder)
+    }
+
+    suspend fun updateReminder(reminder: Reminder) {
+        reminderDao.updateReminder(reminder)
+    }
+
+    suspend fun deleteReminder(reminder: Reminder) {
+        reminderDao.deleteReminder(reminder)
     }
 }
