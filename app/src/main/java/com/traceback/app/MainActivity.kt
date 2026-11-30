@@ -23,6 +23,7 @@ import com.traceback.app.data.repository.ItemRepository
 import com.traceback.app.update.AppUpdater
 import com.traceback.app.viewmodel.ItemViewModel
 import com.traceback.app.viewmodel.ItemViewModelFactory
+import com.traceback.app.ui.theme.TraceBackTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -61,7 +62,7 @@ class MainActivity : ComponentActivity() {
         )[ItemViewModel::class.java]
         NotificationHelper.createNotificationChannel(this)
         setContent {
-            MaterialTheme {
+            TraceBackTheme {
                 TraceBackApp(itemViewModel)
             }
         }
