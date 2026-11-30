@@ -55,6 +55,10 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
         mutableStateOf(false)
     }
 
+    var selectedItem by remember {
+    mutableStateOf<Item?>(null)
+}
+
     val belongings by itemViewModel.allItems.collectAsState(
         initial = emptyList()
     )
@@ -98,30 +102,54 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            if (showAddScreen) {
-                AddItemScreen(
-                    onBack = {
-                        showAddScreen = false
-                    },
-                    onSave = { item ->
-                        itemViewModel.insertItem(item)
-                        showAddScreen = false
-                        selectedTab = "Home"
-                    }
-                )
-            } else {
-                when (selectedTab) {
-                    "Home" -> HomeScreen(belongings)
-                    "History" -> PlaceholderScreen("Item History")
-                    "Reminders" -> PlaceholderScreen("Your Reminders")
-                }
-            }
+            
+if (selectedItem != null) {
+    AddItemScreen(
+        itemToEdit = selectedItem,
+        onBack = {
+            selectedItem = null
+        },
+        onSave = { item ->
+            itemViewModel.updateItem(item)
+            selectedItem = null
         }
+    )
+} else if (showAddScreen) {
+    AddItemScreen(
+        onBack = {
+            showAddScreen = false
+        },
+        onSave = { item ->
+            itemViewModel.insertItem(item)
+            showAddScreen = false
+            selectedTab = "Home"
+        }
+    )
+} else {
+    when (selectedTab) {
+        "Home" -> HomeScreen(
+            belongings = belongings,
+            onEdit = { item ->
+                selectedItem = item
+            },
+            onDelete = { item ->
+                itemViewModel.deleteItem(item)
+            }
+        )
+        "History" -> PlaceholderScreen("Item History")
+        "Reminders" -> PlaceholderScreen("Your Reminders")
+    }
+}
+
     }
 }
 
 @Composable
-fun HomeScreen(belongings: List<Item>) {
+fun HomeScreen(
+    belongings: List<Item>,
+    onEdit: (Item) -> Unit,
+    onDelete: (Item) -> Unit
+) {
 
     var searchQuery by rememberSaveable {
         mutableStateOf("")
@@ -182,16 +210,24 @@ fun HomeScreen(belongings: List<Item>) {
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(filteredItems) { item ->
-                    ItemCard(item)
-                }
+                ItemCard(
+                item = item,
+                onEdit = { onEdit(item) },
+                onDelete = { onDelete(item) }
+    )
+}
             }
         }
     }
 }
 
-@Composable
-fun ItemCard(item: Item) {
 
+@Composable
+fun ItemCard(
+    item: Item,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -211,32 +247,47 @@ fun ItemCard(item: Item) {
             Spacer(modifier = Modifier.height(8.dp))
 
             Text("📍 ${item.location}")
-
             Text(
                 text = item.description,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(onClick = onEdit) {
+                    Text("Edit")
+                }
+
+                OutlinedButton(onClick = onDelete) {
+                    Text("Delete")
+                }
+            }
         }
     }
 }
 
+
 @Composable
 fun AddItemScreen(
+    itemToEdit: Item? = null,
     onBack: () -> Unit,
     onSave: (Item) -> Unit
-) {
+){
 
-    var name by rememberSaveable {
-        mutableStateOf("")
-    }
+    var name by rememberSaveable(itemToEdit?.id) {
+    mutableStateOf(itemToEdit?.name ?: "")
+}
 
-    var location by rememberSaveable {
-        mutableStateOf("")
-    }
+var location by rememberSaveable(itemToEdit?.id) {
+    mutableStateOf(itemToEdit?.location ?: "")
+}
 
-    var description by rememberSaveable {
-        mutableStateOf("")
-    }
+var description by rememberSaveable(itemToEdit?.id) {
+    mutableStateOf(itemToEdit?.description ?: "")
+}
 
     Column(
         modifier = Modifier
@@ -249,9 +300,7 @@ fun AddItemScreen(
         }
 
         Text(
-            text = "Add Belonging",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold
+            text = if (itemToEdit == null) "Add Belonging" else "Edit Belonging",
         )
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -292,10 +341,12 @@ fun AddItemScreen(
             onClick = {
                 onSave(
                     Item(
-                        name = name.trim(),
-                        location = location.trim(),
-                        description = description.trim()
-                    )
+            id = itemToEdit?.id ?: 0,
+            name = name.trim(),
+            location = location.trim(),
+            description = description.trim(),
+            createdAt = itemToEdit?.createdAt ?: System.currentTimeMillis()
+)
                 )
             },
             modifier = Modifier.fillMaxWidth(),
