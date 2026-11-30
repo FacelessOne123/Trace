@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -31,7 +32,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 import com.traceback.app.data.entity.Reminder
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -43,7 +43,6 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import java.util.Calendar
 import com.traceback.app.notifications.NotificationHelper
-import androidx.compose.ui.platform.LocalContext
 import com.traceback.app.notifications.ReminderScheduler
 
 class MainActivity : ComponentActivity() {
@@ -74,6 +73,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun TraceBackApp(itemViewModel: ItemViewModel) {
+
+    val context = LocalContext.current
 
     var selectedTab by rememberSaveable {
         mutableStateOf("Home")
@@ -208,11 +209,12 @@ if (selectedItem != null) {
         ReminderScheduler.cancel(context, reminder.id)
     }
 )
-
+        "Settings" -> SettingsScreen("Settings")
 }
 
     }
     }
+}
 }
 
 @Composable
@@ -475,6 +477,7 @@ var description by rememberSaveable(itemToEdit?.id) {
 
 @Composable
 fun HistoryScreen(history: List<com.traceback.app.data.entity.ItemHistory>) {
+    val locale = LocalConfiguration.current.locales[0]
 
     Column(
         modifier = Modifier
@@ -541,7 +544,7 @@ fun HistoryScreen(history: List<com.traceback.app.data.entity.ItemHistory>) {
                             Text(
                                 text = SimpleDateFormat(
                                     "MMM dd, yyyy • hh:mm a",
-                                    Locale.getDefault()
+                                    locale
                                 ).format(Date(record.changedAt)),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -732,6 +735,7 @@ fun ReminderScreen(
     onToggleComplete: (Reminder) -> Unit,
     onDelete: (Reminder) -> Unit
 ) {
+    val locale = LocalConfiguration.current.locales[0]
     var title by rememberSaveable { mutableStateOf("") }
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
@@ -844,7 +848,7 @@ fun ReminderScreen(
                             Text(
                                 text = java.text.SimpleDateFormat(
                                     "MMM dd, yyyy • hh:mm a",
-                                    java.util.Locale.getDefault()
+                                    locale
                                 ).format(java.util.Date(reminder.reminderTime))
                             )
 
