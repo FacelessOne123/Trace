@@ -198,43 +198,42 @@ if (selectedItem != null) {
         "History" -> HistoryScreen(history)
         
         "Reminders" -> ReminderScreen(
-        reminders = reminders,
-        onAddReminder = { reminder ->
-        if (
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-        ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.POST_NOTIFICATIONS
-        ) != PackageManager.PERMISSION_GRANTED
-    ) {
-        notificationPermissionLauncher.launch(
-            Manifest.permission.POST_NOTIFICATIONS
+            reminders = reminders,
+            onAddReminder = { reminder ->
+                if (
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    notificationPermissionLauncher.launch(
+                        Manifest.permission.POST_NOTIFICATIONS
+                    )
+                }
+
+                itemViewModel.insertReminder(reminder) { savedReminder ->
+                    ReminderScheduler.schedule(context, savedReminder)
+                }
+            },
+            onToggleComplete = { reminder ->
+                val updatedReminder = reminder.copy(
+                    isCompleted = !reminder.isCompleted
+                )
+
+                itemViewModel.updateReminder(updatedReminder)
+
+                if (updatedReminder.isCompleted) {
+                    ReminderScheduler.cancel(context, reminder.id)
+                } else {
+                    ReminderScheduler.schedule(context, updatedReminder)
+                }
+            },
+            onDelete = { reminder ->
+                itemViewModel.deleteReminder(reminder)
+                ReminderScheduler.cancel(context, reminder.id)
+            }
         )
-    }
-
-        itemViewModel.insertReminder(reminder) { savedReminder ->
-        ReminderScheduler.schedule(context, savedReminder)
-    }
-},
-    },
-        onToggleComplete = { reminder ->
-        val updatedReminder = reminder.copy(
-            isCompleted = !reminder.isCompleted
-        )
-
-        itemViewModel.updateReminder(updatedReminder)
-
-        if (updatedReminder.isCompleted) {
-            ReminderScheduler.cancel(context, reminder.id)
-        } else {
-            ReminderScheduler.schedule(context, updatedReminder)
-        }
-    },
-        onDelete = { reminder ->
-        itemViewModel.deleteReminder(reminder)
-        ReminderScheduler.cancel(context, reminder.id)
-    }
-)
         "Settings" -> SettingsScreen("Settings")
 }
 
