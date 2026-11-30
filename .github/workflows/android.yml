@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [ "master" ]
 
+permissions:
+  contents: write
+
 jobs:
   build:
 
@@ -26,3 +29,53 @@ jobs:
 
     - name: Build debug APK and run unit tests
       run: ./gradlew assembleDebug testDebugUnitTest --stacktrace
+
+    - name: Set release version
+      if: github.event_name == 'push'
+      run: |
+        echo "ORG_GRADLE_PROJECT_TRACEBACK_VERSION_CODE=$((2 + ${{ github.run_number }}))" >> "$GITHUB_ENV"
+        echo "ORG_GRADLE_PROJECT_TRACEBACK_VERSION_NAME=1.0.${{ github.run_number }}" >> "$GITHUB_ENV"
+
+    # Optional: configure these repository secrets to sign release builds.
+    #   TRACEBACK_KEYSTORE_BASE64 : base64 of the release keystore (.jks)
+    #   TRACEBACK_STORE_PASSWORD  : keystore password
+    #   TRACEBACK_KEY_ALIAS       : key alias
+    #   TRACEBACK_KEY_PASSWORD    : key password
+    # Without them the release APK is still built but will be unsigned.
+    - name: Prepare release signing
+      if: github.event_name == 'push'
+      env:
+        KEYSTORE_BASE64: ${{ secrets.TRACEBACK_KEYSTORE_BASE64 }}
+        STORE_PASSWORD: ${{ secrets.TRACEBACK_STORE_PASSWORD }}
+        KEY_ALIAS: ${{ secrets.TRACEBACK_KEY_ALIAS }}
+        KEY_PASSWORD: ${{ secrets.TRACEBACK_KEY_PASSWORD }}
+      run: |
+        if [ -n "$KEYSTORE_BASE64" ]; then
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/traceback-release.jks"
+          {
+            echo "ORG_GRADLE_PROJECT_TRACEBACK_STORE_FILE=$RUNNER_TEMP/traceback-release.jks"
+            echo "ORG_GRADLE_PROJECT_TRACEBACK_STORE_PASSWORD=$STORE_PASSWORD"
+            echo "ORG_GRADLE_PROJECT_TRACEBACK_KEY_ALIAS=$KEY_ALIAS"
+            echo "ORG_GRADLE_PROJECT_TRACEBACK_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "Release APK will be signed."
+        else
+          echo "::warning::No TRACEBACK_KEYSTORE_BASE64 secret set. The release APK will be unsigned."
+        fi
+
+    - name: Build release APK
+      if: github.event_name == 'push'
+      run: ./gradlew assembleRelease --stacktrace
+
+    - name: Create GitHub Release
+      if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+      uses: softprops/action-gh-release@v2
+      with:
+        tag_name: v1.0.${{ github.run_number }}
+        name: TraceBack v1.0.${{ github.run_number }}
+        body: |
+          Automated release for commit ${{ github.sha }}.
+        files: |
+          app/build/outputs/apk/release/*.apk
+        fail_on_unmatched_files: true
+        generate_release_notes: true

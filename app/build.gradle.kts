@@ -25,8 +25,11 @@ android {
         applicationId = "com.traceback.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.0"
+        versionCode = providers.gradleProperty("TRACEBACK_VERSION_CODE")
+            .map(String::toInt)
+            .getOrElse(2)
+        versionName = providers.gradleProperty("TRACEBACK_VERSION_NAME")
+            .getOrElse("1.0")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
