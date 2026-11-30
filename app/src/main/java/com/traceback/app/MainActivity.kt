@@ -44,6 +44,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import java.util.Calendar
 import com.traceback.app.notifications.NotificationHelper
 import com.traceback.app.notifications.ReminderScheduler
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+
 
 class MainActivity : ComponentActivity() {
 
@@ -76,6 +83,12 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
 
     val context = LocalContext.current
 
+    val notificationPermissionLauncher =
+    rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        // Permission result is handled here.
+    }
     var selectedTab by rememberSaveable {
         mutableStateOf("Home")
     }
@@ -187,9 +200,22 @@ if (selectedItem != null) {
         "Reminders" -> ReminderScreen(
         reminders = reminders,
         onAddReminder = { reminder ->
+        if (
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) != PackageManager.PERMISSION_GRANTED
+    ) {
+        notificationPermissionLauncher.launch(
+            Manifest.permission.POST_NOTIFICATIONS
+        )
+    }
+
         itemViewModel.insertReminder(reminder) { savedReminder ->
-            ReminderScheduler.schedule(context, savedReminder)
-        }
+        ReminderScheduler.schedule(context, savedReminder)
+    }
+},
     },
         onToggleComplete = { reminder ->
         val updatedReminder = reminder.copy(
