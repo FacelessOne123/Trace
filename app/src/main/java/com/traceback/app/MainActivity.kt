@@ -67,7 +67,7 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
         bottomBar = {
             if (!showAddScreen) {
                 NavigationBar {
-                    listOf("Home", "History", "Reminders").forEach { tab ->
+                    listOf("Home", "History", "Settings",  "Reminders").forEach { tab ->
                         NavigationBarItem(
                             selected = selectedTab == tab,
                             onClick = { selectedTab = tab },
@@ -76,6 +76,7 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
                                     when (tab) {
                                         "Home" -> "⌂"
                                         "History" -> "↶"
+                                        "Settings" -> "*"
                                         else -> "◷"
                                     }
                                 )
@@ -138,6 +139,7 @@ if (selectedItem != null) {
         )
         "History" -> PlaceholderScreen("Item History")
         "Reminders" -> PlaceholderScreen("Your Reminders")
+        "Settings" -> PlaceholderScreen("Settings")
     }
 }
 
