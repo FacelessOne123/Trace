@@ -9,6 +9,10 @@
 **/build/
 captures/
 
+ # Dev
+ .opencode / agents
+ .traceback-dev.md
+
 # Keystores, signing keys, and release artifacts
 *.jks
 *.keystore
