@@ -4,6 +4,17 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+val releaseStoreFile = providers.gradleProperty("TRACEBACK_STORE_FILE")
+val releaseStorePassword = providers.gradleProperty("TRACEBACK_STORE_PASSWORD")
+val releaseKeyAlias = providers.gradleProperty("TRACEBACK_KEY_ALIAS")
+val releaseKeyPassword = providers.gradleProperty("TRACEBACK_KEY_PASSWORD")
+val hasReleaseSigning = listOf(
+    releaseStoreFile,
+    releaseStorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword
+).all { it.isPresent }
+
 android {
     namespace = "com.traceback.app"
     compileSdk {
@@ -21,25 +32,21 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            storeFile = file(
-                providers.gradleProperty("TRACEBACK_STORE_FILE").get()
-            )
-            storePassword = providers.gradleProperty(
-                "TRACEBACK_STORE_PASSWORD"
-            ).get()
-            keyAlias = providers.gradleProperty(
-                "TRACEBACK_KEY_ALIAS"
-            ).get()
-            keyPassword = providers.gradleProperty(
-                "TRACEBACK_KEY_PASSWORD"
-            ).get()
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseStoreFile.get())
+                storePassword = releaseStorePassword.get()
+                keyAlias = releaseKeyAlias.get()
+                keyPassword = releaseKeyPassword.get()
+            }
         }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
 
             optimization {
                 enable = true
