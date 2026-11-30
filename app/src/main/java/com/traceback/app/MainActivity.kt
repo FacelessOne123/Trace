@@ -120,7 +120,7 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
             }
         },
         floatingActionButton = {
-            if (!showAddScreen && selectedTab == "Home") {
+            if (!showAddScreen && selectedItem == null && selectedTab == "Home") {
                 FloatingActionButton(
                     onClick = { showAddScreen = true }
                 ) {
