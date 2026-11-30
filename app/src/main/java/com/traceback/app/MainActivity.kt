@@ -3,6 +3,7 @@ package com.traceback.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.lifecycle.ViewModelProvider
 import androidx.compose.foundation.layout.*
@@ -83,6 +84,14 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
     var selectedItem by remember {
     mutableStateOf<Item?>(null)
 }
+
+    BackHandler(enabled = showAddScreen || selectedItem != null) {
+        if (selectedItem != null) {
+            selectedItem = null
+        } else {
+            showAddScreen = false
+        }
+    }
 
     val belongings by itemViewModel.allItems.collectAsState(
         initial = emptyList()
