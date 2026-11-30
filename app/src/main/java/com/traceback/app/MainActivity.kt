@@ -18,6 +18,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.traceback.app.data.database.DatabaseProvider
@@ -826,32 +829,48 @@ fun ReminderScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        OutlinedTextField(
-            value = selectedDateText,
-            onValueChange = {},
-            label = { Text("Date") },
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable {
-                    dateState.selectedDateMillis = selectedDate
-                    showDatePicker = true
-                },
-            readOnly = true,
-            singleLine = true
-        )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = selectedDateText,
+                onValueChange = {},
+                label = { Text("Date") },
+                modifier = Modifier.fillMaxWidth(),
+                readOnly = true,
+                singleLine = true
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .semantics {
+                        contentDescription = "Choose date: $selectedDateText"
+                    }
+                    .clickable(role = Role.Button) {
+                        dateState.selectedDateMillis = selectedDate
+                        showDatePicker = true
+                    }
+            )
+        }
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedTextField(
-            value = selectedTimeText,
-            onValueChange = {},
-            label = { Text("Time") },
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { showTimePicker = true },
-            readOnly = true,
-            singleLine = true
-        )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = selectedTimeText,
+                onValueChange = {},
+                label = { Text("Time") },
+                modifier = Modifier.fillMaxWidth(),
+                readOnly = true,
+                singleLine = true
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .semantics {
+                        contentDescription = "Choose time: $selectedTimeText"
+                    }
+                    .clickable(role = Role.Button) { showTimePicker = true }
+            )
+        }
 
         Button(
             onClick = {
