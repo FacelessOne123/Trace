@@ -156,6 +156,10 @@ fun HomeScreen(
         mutableStateOf("")
     }
 
+    var itemToDelete by remember {
+    mutableStateOf<Item?>(null)
+}
+
     val filteredItems = belongings.filter {
         it.name.contains(searchQuery, ignoreCase = true) ||
                 it.location.contains(searchQuery, ignoreCase = true)
@@ -214,12 +218,52 @@ fun HomeScreen(
                 ItemCard(
                 item = item,
                 onEdit = { onEdit(item) },
-                onDelete = { onDelete(item) }
-    )
-}
+                onDelete = { itemToDelete = item }
+)
             }
         }
     }
+}
+
+if (itemToDelete != null) {
+    AlertDialog(
+        onDismissRequest = {
+            itemToDelete = null
+        },
+        title = {
+            Text("Delete Belonging?")
+        },
+        text = {
+            Text(
+                "Are you sure you want to delete ${itemToDelete?.name}? This action cannot be undone."
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    itemToDelete?.let { item ->
+                        onDelete(item)
+                    }
+                    itemToDelete = null
+                }
+            ) {
+                Text(
+                    "Delete",
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = {
+                    itemToDelete = null
+                }
+            ) {
+                Text("Cancel")
+            }
+        }
+    )
+}
 }
 
 
