@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -42,6 +43,7 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import java.util.Calendar
+import java.util.TimeZone
 import com.traceback.app.notifications.NotificationHelper
 import com.traceback.app.notifications.ReminderScheduler
 import android.Manifest
@@ -765,18 +767,42 @@ fun ReminderScreen(
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
 
+    val initialSelectedDateMillis = remember {
+        val today = Calendar.getInstance()
+        Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(
+                today.get(Calendar.YEAR),
+                today.get(Calendar.MONTH),
+                today.get(Calendar.DAY_OF_MONTH)
+            )
+        }.timeInMillis
+    }
+
     val dateState = rememberDatePickerState(
-        initialSelectedDateMillis = System.currentTimeMillis()
+        initialSelectedDateMillis = initialSelectedDateMillis
     )
 
     val timeState = rememberTimePickerState()
 
     var selectedDate by remember {
-        mutableLongStateOf(System.currentTimeMillis())
+        mutableLongStateOf(initialSelectedDateMillis)
     }
 
     var selectedHour by remember { mutableIntStateOf(timeState.hour) }
     var selectedMinute by remember { mutableIntStateOf(timeState.minute) }
+    val selectedDateText = remember(selectedDate, locale) {
+        SimpleDateFormat("MMM dd, yyyy", locale).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.format(Date(selectedDate))
+    }
+    val selectedTimeText = remember(selectedHour, selectedMinute, locale) {
+        val time = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, selectedHour)
+            set(Calendar.MINUTE, selectedMinute)
+        }.time
+        SimpleDateFormat("hh:mm a", locale).format(time)
+    }
 
     Column(
         modifier = Modifier
@@ -798,30 +824,50 @@ fun ReminderScreen(
             singleLine = true
         )
 
+        Spacer(modifier = Modifier.height(12.dp))
+
+        OutlinedTextField(
+            value = selectedDateText,
+            onValueChange = {},
+            label = { Text("Date") },
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable {
+                    dateState.selectedDateMillis = selectedDate
+                    showDatePicker = true
+                },
+            readOnly = true,
+            singleLine = true
+        )
+
         Spacer(modifier = Modifier.height(8.dp))
 
-        Button(
-            onClick = { showDatePicker = true },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Choose Date")
-        }
-
-        Button(
-            onClick = { showTimePicker = true },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Choose Time")
-        }
+        OutlinedTextField(
+            value = selectedTimeText,
+            onValueChange = {},
+            label = { Text("Time") },
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { showTimePicker = true },
+            readOnly = true,
+            singleLine = true
+        )
 
         Button(
             onClick = {
                 val calendar = Calendar.getInstance().apply {
-                    timeInMillis = selectedDate
-                    set(Calendar.HOUR_OF_DAY, selectedHour)
-                    set(Calendar.MINUTE, selectedMinute)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
+                    val selectedDay = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                        timeInMillis = selectedDate
+                    }
+                    clear()
+                    set(
+                        selectedDay.get(Calendar.YEAR),
+                        selectedDay.get(Calendar.MONTH),
+                        selectedDay.get(Calendar.DAY_OF_MONTH),
+                        selectedHour,
+                        selectedMinute,
+                        0
+                    )
                 }
 
                 if (title.isNotBlank()) {
