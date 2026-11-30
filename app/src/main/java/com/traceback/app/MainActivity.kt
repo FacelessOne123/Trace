@@ -14,13 +14,19 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.traceback.app.data.database.DatabaseProvider
 import com.traceback.app.data.entity.Item
 import com.traceback.app.data.repository.ItemRepository
+import com.traceback.app.update.AppUpdater
 import com.traceback.app.viewmodel.ItemViewModel
 import com.traceback.app.viewmodel.ItemViewModelFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -490,6 +496,175 @@ fun HistoryScreen(history: List<com.traceback.app.data.entity.ItemHistory>) {
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+fun SettingsScreen(title: String) {
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val currentVersion = remember { AppUpdater.installedVersionName(context) }
+
+    var status by remember {
+        mutableStateOf("Check GitHub for the latest TraceBack release.")
+    }
+    var busy by remember {
+        mutableStateOf(false)
+    }
+    var progress by remember {
+        mutableStateOf<Int?>(null)
+    }
+    var pendingApk by remember {
+        mutableStateOf<File?>(null)
+    }
+
+    fun installPending() {
+        val apk = pendingApk ?: return
+        if (!AppUpdater.canInstallPackages(context)) {
+            status = "Allow \"Install unknown apps\" for TraceBack, then tap Install update again."
+            AppUpdater.openInstallPermissionSettings(context)
+            return
+        }
+        AppUpdater.installApk(context, apk)
+        status = "Installer opened. Follow the on-screen steps to finish updating."
+    }
+
+    fun checkAndInstall() {
+        if (busy) return
+        scope.launch {
+            busy = true
+            progress = null
+            pendingApk = null
+            status = "Checking GitHub for updates…"
+
+            val result = withContext(Dispatchers.IO) {
+                runCatching { AppUpdater.checkForUpdate(context) }
+                    .getOrElse {
+                        AppUpdater.CheckResult.Failure(
+                            it.message ?: "Could not check for updates."
+                        )
+                    }
+            }
+
+            when (result) {
+                is AppUpdater.CheckResult.UpToDate -> {
+                    status = "TraceBack is up to date (v${result.currentVersion})."
+                }
+
+                is AppUpdater.CheckResult.Failure -> {
+                    status = result.message
+                }
+
+                is AppUpdater.CheckResult.Available -> {
+                    val update = result.update
+                    status = "Downloading v${update.versionName}…"
+                    progress = 0
+
+                    val download = withContext(Dispatchers.IO) {
+                        runCatching {
+                            AppUpdater.downloadApk(context, update) { percent ->
+                                progress = percent
+                            }
+                        }
+                    }
+
+                    download.onSuccess { apk ->
+                        pendingApk = apk
+                        progress = null
+                        installPending()
+                    }.onFailure { error ->
+                        progress = null
+                        status = error.message ?: "Download failed."
+                    }
+                }
+            }
+
+            busy = false
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(20.dp)
+    ) {
+
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineLarge,
+            fontWeight = FontWeight.Bold
+        )
+
+        Text(
+            text = "App information and updates.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp)
+            ) {
+
+                Text(
+                    text = "App Updates",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text("Installed version: v$currentVersion")
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = status,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                val currentProgress = progress
+                if (currentProgress != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    LinearProgressIndicator(
+                        progress = { currentProgress / 100f },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Button(
+                    onClick = {
+                        if (pendingApk != null && !busy) {
+                            installPending()
+                        } else {
+                            checkAndInstall()
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        when {
+                            busy && currentProgress != null -> "Downloading… $currentProgress%"
+                            busy -> "Checking…"
+                            pendingApk != null -> "Install update"
+                            else -> "Check for updates"
+                        }
+                    )
                 }
             }
         }
