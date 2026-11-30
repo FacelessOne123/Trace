@@ -149,7 +149,7 @@ if (selectedItem != null) {
         )
         "History" -> HistoryScreen(history)
         "Reminders" -> PlaceholderScreen("Your Reminders")
-        "Settings" -> SettingsScreen(Settings)
+        "Settings" -> SettingsScreen("Settings")
     }
 }
 
