@@ -21,6 +21,9 @@ import com.traceback.app.data.entity.Item
 import com.traceback.app.data.repository.ItemRepository
 import com.traceback.app.viewmodel.ItemViewModel
 import com.traceback.app.viewmodel.ItemViewModelFactory
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
@@ -28,7 +31,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         val database = DatabaseProvider.getDatabase(applicationContext)
-        val repository = ItemRepository(database.itemDao())
+        val repository = ItemRepository(
+        database.itemDao(),
+        database.itemHistoryDao()
+)
         val factory = ItemViewModelFactory(repository)
 
         val itemViewModel = ViewModelProvider(
@@ -63,11 +69,15 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
         initial = emptyList()
     )
 
+    val history by itemViewModel.allHistory.collectAsState(
+    initial = emptyList()
+)
+
     Scaffold(
         bottomBar = {
             if (!showAddScreen) {
                 NavigationBar {
-                    listOf("Home", "History", "Settings",  "Reminders").forEach { tab ->
+                    listOf("Home", "History", "Reminders", "Settings").forEach { tab ->
                         NavigationBarItem(
                             selected = selectedTab == tab,
                             onClick = { selectedTab = tab },
@@ -76,8 +86,8 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
                                     when (tab) {
                                         "Home" -> "⌂"
                                         "History" -> "↶"
-                                        "Settings" -> "*"
-                                        else -> "◷"
+                                        "Reminders" -> "◷"
+                                        else -> "*"
                                     }
                                 )
                             },
@@ -137,9 +147,9 @@ if (selectedItem != null) {
                 itemViewModel.deleteItem(item)
             }
         )
-        "History" -> PlaceholderScreen("Item History")
+        "History" -> HistoryScreen(history)
         "Reminders" -> PlaceholderScreen("Your Reminders")
-        "Settings" -> PlaceholderScreen("Settings")
+        "Settings" -> SettingsScreen(Settings)
     }
 }
 
@@ -403,6 +413,89 @@ var description by rememberSaveable(itemToEdit?.id) {
         }
     }
 }
+
+
+@Composable
+fun HistoryScreen(history: List<com.traceback.app.data.entity.ItemHistory>) {
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(20.dp)
+    ) {
+
+        Text(
+            text = "Item History",
+            style = MaterialTheme.typography.headlineLarge,
+            fontWeight = FontWeight.Bold
+        )
+
+        Text(
+            text = "Track where your belongings were previously kept.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        if (history.isEmpty()) {
+
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("No location changes recorded yet.")
+            }
+
+        } else {
+
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+
+                items(history) { record ->
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    ) {
+
+                        Column(
+                            modifier = Modifier.padding(16.dp)
+                        ) {
+
+                            Text(
+                                text = record.itemName,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Text("Previous: ${record.oldLocation}")
+
+                            Text("New location: ${record.newLocation}")
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Text(
+                                text = SimpleDateFormat(
+                                    "MMM dd, yyyy • hh:mm a",
+                                    Locale.getDefault()
+                                ).format(Date(record.changedAt)),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 
 @Composable
 fun PlaceholderScreen(title: String) {

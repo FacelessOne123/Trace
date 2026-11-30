@@ -4,6 +4,7 @@ package com.traceback.app.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.traceback.app.data.entity.Item
+import com.traceback.app.data.entity.ItemHistory
 import com.traceback.app.data.repository.ItemRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -13,6 +14,9 @@ class ItemViewModel(
 ) : ViewModel() {
 
     val allItems: Flow<List<Item>> = repository.allItems
+
+    val allHistory: Flow<List<ItemHistory>> =
+        repository.allHistory
 
     fun insertItem(item: Item) {
         viewModelScope.launch {
@@ -30,9 +34,5 @@ class ItemViewModel(
         viewModelScope.launch {
             repository.deleteItem(item)
         }
-    }
-
-    suspend fun getItemById(id: Int): Item? {
-        return repository.getItemById(id)
     }
 }
