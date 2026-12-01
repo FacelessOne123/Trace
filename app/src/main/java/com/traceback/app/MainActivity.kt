@@ -55,7 +55,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
-
+import androidx.compose.foundation.lazy.LazyRow
 
 class MainActivity : ComponentActivity() {
 
@@ -856,6 +856,12 @@ fun ReminderScreen(
     val initialHour = remember { now.get(Calendar.HOUR_OF_DAY) }
     val initialMinute = remember { now.get(Calendar.MINUTE) }
 
+    val currentTime = System.currentTimeMillis()
+
+    val overdueReminders = reminders.count {
+    !it.isCompleted && it.reminderTime < currentTime
+}
+
     val timeState = rememberTimePickerState(
         initialHour = initialHour,
         initialMinute = initialMinute
@@ -933,26 +939,42 @@ fun ReminderScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            SummaryCard(
-                label = "Total",
-                count = reminders.size,
-                modifier = Modifier.weight(1f)
-            )
-            SummaryCard(
-                label = "Pending",
-                count = reminders.count { !it.isCompleted },
-                modifier = Modifier.weight(1f)
-            )
-            SummaryCard(
-                label = "Completed",
-                count = reminders.count { it.isCompleted },
-                modifier = Modifier.weight(1f)
-            )
-        }
+        LazyRow(
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    modifier = Modifier.fillMaxWidth()
+) {
+    item {
+        ReminderSummaryCard(
+            title = "Total",
+            count = totalReminders,
+            modifier = Modifier.width(110.dp)
+        )
+    }
+
+    item {
+        ReminderSummaryCard(
+            title = "Pending",
+            count = pendingReminders,
+            modifier = Modifier.width(110.dp)
+        )
+    }
+
+    item {
+        ReminderSummaryCard(
+            title = "Completed",
+            count = completedReminders,
+            modifier = Modifier.width(110.dp)
+        )
+    }
+
+    item {
+        ReminderSummaryCard(
+            title = "Overdue",
+            count = overdueReminders,
+            modifier = Modifier.width(110.dp)
+        )
+    }
+}
 
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -1183,6 +1205,16 @@ fun ReminderScreen(
                             Text(
                                 if (reminder.isCompleted) "Completed" else "Pending"
                             )
+
+                            if (!reminder.isCompleted &&
+                            reminder.reminderTime < System.currentTimeMillis()
+                            ) {
+                            Text(
+                            text = "OVERDUE",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.labelMedium
+                            )
+                            }
                             reminder.itemId?.let { itemId ->
                             val linkedItem = belongings.firstOrNull {
                             it.id == itemId
