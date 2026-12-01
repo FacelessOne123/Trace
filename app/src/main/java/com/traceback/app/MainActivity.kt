@@ -247,6 +247,13 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
                     ReminderScheduler.schedule(context, savedReminder)
                 }
             },
+
+            onUpdateReminder = { reminder ->
+            itemViewModel.updateReminder(reminder)
+
+            ReminderScheduler.cancel(context, reminder.id)
+            ReminderScheduler.schedule(context, reminder)
+},
             onToggleComplete = { reminder ->
                 val updatedReminder = reminder.copy(
                     isCompleted = !reminder.isCompleted
@@ -268,6 +275,18 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
                 selectedReminder = reminder
             }
         )
+        if (editingReminder != null) {
+            TextButton(
+        onClick = {
+            title = ""
+            selectedItemId = null
+            editingReminder = null
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text("Cancel Editing")
+    }
+}
         "Settings" -> SettingsScreen("Settings")
 }
 
@@ -789,6 +808,7 @@ fun SettingsScreen(title: String) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReminderScreen(
+    onUpdateReminder: (Reminder) -> Unit,
     reminders: List<Reminder>,
     belongings: List<Item>,
     onAddReminder: (Reminder) -> Unit,
@@ -832,6 +852,10 @@ fun ReminderScreen(
 
     var selectedItemId by rememberSaveable {
     mutableStateOf<Int?>(null)
+}
+
+    var editingReminder by remember {
+    mutableStateOf<Reminder?>(null)
 }
 
     var showItemPicker by remember {
@@ -936,34 +960,40 @@ fun ReminderScreen(
 
         Button(
             onClick = {
-                val calendar = Calendar.getInstance().apply {
-                    val selectedDay = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-                        timeInMillis = selectedDate
-                    }
-                    clear()
-                    set(
-                        selectedDay.get(Calendar.YEAR),
-                        selectedDay.get(Calendar.MONTH),
-                        selectedDay.get(Calendar.DAY_OF_MONTH),
-                        selectedHour,
-                        selectedMinute,
-                        0
-                    )
-                }
+        val calendar = Calendar.getInstance().apply {
+        timeInMillis = selectedDate
+        set(Calendar.HOUR_OF_DAY, selectedHour)
+        set(Calendar.MINUTE, selectedMinute)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
 
-                if (title.isNotBlank()) {
-                    onAddReminder(
-                        Reminder(
-                            title = title.trim(),
-                            itemId = selectedItemId,
-                            reminderTime = calendar.timeInMillis
-                        )
-                    )
-                    title = ""
-                    selectedItemId = null
-                    
-                }
-            },
+        if (title.isNotBlank()) {
+        val existingReminder = editingReminder
+
+        if (existingReminder != null) {
+            onUpdateReminder(
+                existingReminder.copy(
+                    title = title.trim(),
+                    itemId = selectedItemId,
+                    reminderTime = calendar.timeInMillis
+                )
+            )
+        } else {
+            onAddReminder(
+                Reminder(
+                    title = title.trim(),
+                    itemId = selectedItemId,
+                    reminderTime = calendar.timeInMillis
+                )
+            )
+        }
+
+        title = ""
+        selectedItemId = null
+        editingReminder = null
+    }
+},
             modifier = Modifier.fillMaxWidth(),
             enabled = title.isNotBlank()
         ) {
@@ -973,9 +1003,9 @@ fun ReminderScreen(
         Spacer(modifier = Modifier.height(16.dp))
 
         Text(
-            text = "Saved Reminders",
-            style = MaterialTheme.typography.titleLarge
-        )
+        if (editingReminder != null) "Update Reminder"
+        else "Save Reminder"
+)       
 
         LazyColumn {
             items(reminders, key = { it.id }) { reminder ->
@@ -1022,6 +1052,28 @@ fun ReminderScreen(
     )
 }
                         }
+
+                        TextButton(
+                        onClick = {
+                        editingReminder = reminder
+                        title = reminder.title
+                        selectedItemId = reminder.itemId
+
+                        val calendar = Calendar.getInstance().apply {
+                        timeInMillis = reminder.reminderTime
+        }
+
+                        selectedDate = reminder.reminderTime
+                        selectedHour = calendar.get(Calendar.HOUR_OF_DAY)
+                        selectedMinute = calendar.get(Calendar.MINUTE)
+
+                        dateState.selectedDateMillis = reminder.reminderTime
+                        timeState.hour = selectedHour
+                        timeState.minute = selectedMinute
+    }
+) {
+                        Text("Edit")
+}
 
                         IconButton(onClick = { onDelete(reminder) }) {
                             Icon(
