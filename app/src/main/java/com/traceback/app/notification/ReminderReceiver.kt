@@ -10,6 +10,9 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import android.app.PendingIntent
+import android.content.Intent
+import com.traceback.app.MainActivity
 
 class ReminderReceiver : BroadcastReceiver() {
 
@@ -17,7 +20,7 @@ class ReminderReceiver : BroadcastReceiver() {
         val reminderId = intent.getIntExtra("reminder_id", 0)
         val reminderTitle = intent.getStringExtra("reminder_title")
             ?: "Your reminder is due"
-
+        
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
@@ -25,6 +28,19 @@ class ReminderReceiver : BroadcastReceiver() {
         ) {
             return
         }
+
+        val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+            Intent.FLAG_ACTIVITY_CLEAR_TOP
+}
+
+            val contentIntent = PendingIntent.getActivity(
+            context,
+            reminderId,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or
+            PendingIntent.FLAG_IMMUTABLE
+)
 
         val notification = NotificationCompat.Builder(
             context,
@@ -34,6 +50,7 @@ class ReminderReceiver : BroadcastReceiver() {
             .setContentTitle("TraceBack Reminder")
             .setContentText(reminderTitle)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(contentIntent)
             .setAutoCancel(true)
             .build()
 

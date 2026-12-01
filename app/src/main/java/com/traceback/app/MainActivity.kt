@@ -204,6 +204,7 @@ if (selectedItem != null) {
         
         "Reminders" -> ReminderScreen(
             reminders = reminders,
+            belongings = belongings,
             onAddReminder = { reminder ->
                 if (
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -761,6 +762,7 @@ fun SettingsScreen(title: String) {
 @Composable
 fun ReminderScreen(
     reminders: List<Reminder>,
+    belongings: List<Item>,
     onAddReminder: (Reminder) -> Unit,
     onToggleComplete: (Reminder) -> Unit,
     onDelete: (Reminder) -> Unit
@@ -792,6 +794,13 @@ fun ReminderScreen(
         mutableLongStateOf(initialSelectedDateMillis)
     }
 
+    var selectedItemId by rememberSaveable {
+    mutableStateOf<Int?>(null)
+}
+
+    var showItemPicker by remember {
+    mutableStateOf(false)
+}
     var selectedHour by remember { mutableIntStateOf(timeState.hour) }
     var selectedMinute by remember { mutableIntStateOf(timeState.minute) }
     val selectedDateText = remember(selectedDate, locale) {
@@ -826,6 +835,19 @@ fun ReminderScreen(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
+
+        OutlinedButton(
+        onClick = { showItemPicker = true },
+        modifier = Modifier.fillMaxWidth()
+)   {
+        val selectedItem = belongings.firstOrNull {
+        it.id == selectedItemId
+    }
+
+        Text(
+        selectedItem?.name ?: "Link to a belonging (Optional)"
+    )
+}
 
         Spacer(modifier = Modifier.height(12.dp))
 
@@ -893,10 +915,13 @@ fun ReminderScreen(
                     onAddReminder(
                         Reminder(
                             title = title.trim(),
+                            itemId = selectedItemId,
                             reminderTime = calendar.timeInMillis
                         )
                     )
                     title = ""
+                    selectedItemId = null
+                    
                 }
             },
             modifier = Modifier.fillMaxWidth(),
@@ -945,6 +970,16 @@ fun ReminderScreen(
                             Text(
                                 if (reminder.isCompleted) "Completed" else "Pending"
                             )
+                            reminder.itemId?.let { itemId ->
+                            val linkedItem = belongings.firstOrNull {
+                            it.id == itemId
+    }
+
+                            Text(
+                            text = "Belonging: ${linkedItem?.name ?: "Unavailable"}",
+                            style = MaterialTheme.typography.bodySmall
+    )
+}
                         }
 
                         IconButton(onClick = { onDelete(reminder) }) {
@@ -1005,9 +1040,48 @@ fun ReminderScreen(
             }
         )
     }
+
+    if (showItemPicker) {
+    AlertDialog(
+        onDismissRequest = { showItemPicker = false },
+        title = {
+            Text("Choose a Belonging")
+        },
+        text = {
+            LazyColumn {
+                item {
+                    TextButton(
+                        onClick = {
+                            selectedItemId = null
+                            showItemPicker = false
+                        }
+                    ) {
+                        Text("General Reminder")
+                    }
+                }
+
+                items(belongings, key = { it.id }) { item ->
+                    TextButton(
+                        onClick = {
+                            selectedItemId = item.id
+                            showItemPicker = false
+                        }
+                    ) {
+                        Text(item.name)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { showItemPicker = false }
+            ) {
+                Text("Close")
+            }
+        }
+    )
 }
-
-
+}
 
 @Composable
 fun PlaceholderScreen(title: String) {
