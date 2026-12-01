@@ -807,9 +807,20 @@ fun SettingsScreen(title: String) {
 fun SummaryCard(
     label: String,
     count: Int,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    onClick: () -> Unit = {}
 ) {
-    Card(modifier = modifier) {
+    Card(
+        modifier = modifier.clickable { onClick() },
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant
+            }
+        )
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -883,7 +894,9 @@ fun ReminderScreen(
     val pendingReminders = reminders.count { !it.isCompleted }
     val completedReminders = reminders.count { it.isCompleted }
 
-    var showDayReminders by remember { mutableStateOf(false) }
+    var activeFilter by remember { mutableStateOf<String?>(null) }
+    var showReminderForm by remember { mutableStateOf(false) }
+    var selectedReminderForAction by remember { mutableStateOf<Reminder?>(null) }
 
     val selectedDayReminders = reminders.filter { reminder ->
         val reminderCalendar = Calendar.getInstance().apply {
@@ -927,11 +940,6 @@ fun ReminderScreen(
     mutableStateOf<Reminder?>(null)
 }
 
-    var reminderSearchQuery by rememberSaveable { mutableStateOf("") }
-    var reminderFilter by rememberSaveable { mutableStateOf("All") }
-    var reminderSort by rememberSaveable { mutableStateOf("Nearest date") }
-    var showSortMenu by remember { mutableStateOf(false) }
-    val sortOptions = listOf("Nearest date", "Latest date", "Title A-Z")
     var selectedHour by remember { mutableIntStateOf(initialHour) }
     var selectedMinute by remember { mutableIntStateOf(initialMinute) }
     val selectedDateText = remember(selectedDate, locale) {
@@ -947,24 +955,23 @@ fun ReminderScreen(
         SimpleDateFormat("hh:mm a", locale).format(time)
     }
 
-    val visibleReminders = remember(reminders, reminderSearchQuery, reminderFilter, reminderSort) {
-        reminders
-            .filter { reminder ->
-                val matchesSearch = reminder.title.contains(reminderSearchQuery, ignoreCase = true)
-                val matchesFilter = when (reminderFilter) {
-                    "Pending" -> !reminder.isCompleted
-                    "Completed" -> reminder.isCompleted
-                    else -> true
-                }
-                matchesSearch && matchesFilter
-            }
-            .let { list ->
-                when (reminderSort) {
-                    "Latest date" -> list.sortedByDescending { it.reminderTime }
-                    "Title A-Z" -> list.sortedBy { it.title.lowercase() }
-                    else -> list.sortedBy { it.reminderTime }
-                }
-            }
+    val activeReminders = when (activeFilter) {
+        "Total" -> reminders
+        "Pending" -> reminders.filter { !it.isCompleted }
+        "Completed" -> reminders.filter { it.isCompleted }
+        "Overdue" -> reminders.filter { !it.isCompleted && it.reminderTime < currentTime }
+        else -> selectedDayReminders
+    }
+
+    val listHeader = when (activeFilter) {
+        "Total" -> "Total reminders (${activeReminders.size})"
+        "Pending" -> "Pending reminders (${activeReminders.size})"
+        "Completed" -> "Completed reminders (${activeReminders.size})"
+        "Overdue" -> "Overdue reminders (${activeReminders.size})"
+        else -> "Reminders on ${
+            SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+                .format(Date(selectedCalendarDate))
+        }"
     }
 
     LazyColumn(
@@ -974,10 +981,32 @@ fun ReminderScreen(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item {
-            Text(
-                text = "Your Reminders",
-                style = MaterialTheme.typography.headlineMedium
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Your Reminders",
+                    style = MaterialTheme.typography.headlineMedium
+                )
+                Button(
+                    onClick = {
+                        editingReminder = null
+                        title = ""
+                        selectedItemId = null
+                        selectedDate = initialSelectedDateMillis
+                        dateState.selectedDateMillis = selectedDate
+                        selectedHour = initialHour
+                        selectedMinute = initialMinute
+                        timeState.hour = selectedHour
+                        timeState.minute = selectedMinute
+                        showReminderForm = true
+                    }
+                ) {
+                    Text("＋ Add")
+                }
+            }
         }
 
         item {
@@ -989,7 +1018,11 @@ fun ReminderScreen(
                     SummaryCard(
                         label = "Total",
                         count = totalReminders,
-                        modifier = Modifier.width(110.dp)
+                        modifier = Modifier.width(110.dp),
+                        selected = activeFilter == "Total",
+                        onClick = {
+                            activeFilter = if (activeFilter == "Total") null else "Total"
+                        }
                     )
                 }
 
@@ -997,7 +1030,11 @@ fun ReminderScreen(
                     SummaryCard(
                         label = "Pending",
                         count = pendingReminders,
-                        modifier = Modifier.width(110.dp)
+                        modifier = Modifier.width(110.dp),
+                        selected = activeFilter == "Pending",
+                        onClick = {
+                            activeFilter = if (activeFilter == "Pending") null else "Pending"
+                        }
                     )
                 }
 
@@ -1005,7 +1042,11 @@ fun ReminderScreen(
                     SummaryCard(
                         label = "Completed",
                         count = completedReminders,
-                        modifier = Modifier.width(110.dp)
+                        modifier = Modifier.width(110.dp),
+                        selected = activeFilter == "Completed",
+                        onClick = {
+                            activeFilter = if (activeFilter == "Completed") null else "Completed"
+                        }
                     )
                 }
 
@@ -1013,7 +1054,11 @@ fun ReminderScreen(
                     SummaryCard(
                         label = "Overdue",
                         count = overdueReminders,
-                        modifier = Modifier.width(110.dp)
+                        modifier = Modifier.width(110.dp),
+                        selected = activeFilter == "Overdue",
+                        onClick = {
+                            activeFilter = if (activeFilter == "Overdue") null else "Overdue"
+                        }
                     )
                 }
             }
@@ -1141,9 +1186,7 @@ fun ReminderScreen(
                                             .clickable {
                                                 selectedCalendarDate =
                                                     dayCalendar.timeInMillis
-                                                if (dayReminders.isNotEmpty()) {
-                                                    showDayReminders = true
-                                                }
+                                                activeFilter = null
                                             },
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -1180,340 +1223,79 @@ fun ReminderScreen(
         item {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "Reminders on ${
-                        SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
-                            .format(Date(selectedCalendarDate))
-                    }",
+                    text = listHeader,
                     style = MaterialTheme.typography.titleMedium
                 )
 
-                if (selectedDayReminders.isEmpty()) {
+                if (activeReminders.isEmpty()) {
                     Text(
-                        text = "No reminders scheduled for this day.",
+                        text = "No reminders to show.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
-                    selectedDayReminders.forEach { reminder ->
+                    activeReminders.forEach { reminder ->
                         val linkedItem = belongings.firstOrNull {
                             it.id == reminder.itemId
                         }
 
-                        Column(
+                        Card(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 4.dp)
+                                .clickable {
+                                    selectedReminderForAction = reminder
+                                }
                         ) {
-                            Text(
-                                text = SimpleDateFormat(
-                                    "hh:mm a",
-                                    Locale.getDefault()
-                                ).format(Date(reminder.reminderTime)) +
-                                    "  " + reminder.title
-                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = SimpleDateFormat(
+                                            "hh:mm a",
+                                            Locale.getDefault()
+                                        ).format(Date(reminder.reminderTime)),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
 
-                            linkedItem?.let {
+                                    Text(
+                                        text = when {
+                                            reminder.isCompleted -> "Completed"
+                                            reminder.reminderTime < System.currentTimeMillis() -> "Overdue"
+                                            else -> "Pending"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (!reminder.isCompleted &&
+                                            reminder.reminderTime < System.currentTimeMillis()
+                                        ) {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                }
+
                                 Text(
-                                    text = "📍 ${it.location}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = reminder.title,
+                                    style = MaterialTheme.typography.titleMedium
                                 )
+
+                                linkedItem?.let {
+                                    Text(
+                                        text = "📍 ${it.location}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
-                    }
-                }
-            }
-        }
-
-        item {
-            Spacer(modifier = Modifier.height(8.dp))
-
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text("Reminder title") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            OutlinedButton(
-                onClick = { showItemPicker = true },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                val selectedItem = belongings.firstOrNull {
-                    it.id == selectedItemId
-                }
-
-                Text(
-                    selectedItem?.name ?: "Link to a belonging (Optional)"
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Box(modifier = Modifier.weight(1f)) {
-                    OutlinedTextField(
-                        value = selectedDateText,
-                        onValueChange = {},
-                        label = { Text("Date") },
-                        modifier = Modifier.fillMaxWidth(),
-                        readOnly = true,
-                        singleLine = true
-                    )
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .semantics {
-                                contentDescription = "Choose date: $selectedDateText"
-                            }
-                            .clickable(role = Role.Button) {
-                                dateState.selectedDateMillis = selectedDate
-                                showDatePicker = true
-                            }
-                    )
-                }
-
-                Box(modifier = Modifier.weight(1f)) {
-                    OutlinedTextField(
-                        value = selectedTimeText,
-                        onValueChange = {},
-                        label = { Text("Time") },
-                        modifier = Modifier.fillMaxWidth(),
-                        readOnly = true,
-                        singleLine = true
-                    )
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .semantics {
-                                contentDescription = "Choose time: $selectedTimeText"
-                            }
-                            .clickable(role = Role.Button) {
-                                timeState.hour = selectedHour
-                                timeState.minute = selectedMinute
-                                showTimePicker = true
-                            }
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Button(
-                onClick = {
-                    val calendar = Calendar.getInstance().apply {
-                        timeInMillis = selectedDate
-                        set(Calendar.HOUR_OF_DAY, selectedHour)
-                        set(Calendar.MINUTE, selectedMinute)
-                        set(Calendar.SECOND, 0)
-                        set(Calendar.MILLISECOND, 0)
-                    }
-
-                    if (title.isNotBlank()) {
-                        val existingReminder = editingReminder
-
-                        if (existingReminder != null) {
-                            onUpdateReminder(
-                                existingReminder.copy(
-                                    title = title.trim(),
-                                    itemId = selectedItemId,
-                                    reminderTime = calendar.timeInMillis
-                                )
-                            )
-                        } else {
-                            onAddReminder(
-                                Reminder(
-                                    title = title.trim(),
-                                    itemId = selectedItemId,
-                                    reminderTime = calendar.timeInMillis
-                                )
-                            )
-                        }
-
-                        title = ""
-                        selectedItemId = null
-                        editingReminder = null
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = title.isNotBlank()
-            ) {
-                Text(
-                    if (editingReminder != null) "Update Reminder"
-                    else "Save Reminder"
-                )
-            }
-
-            if (editingReminder != null) {
-                TextButton(
-                    onClick = {
-                        title = ""
-                        selectedItemId = null
-                        editingReminder = null
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Cancel Editing")
-                }
-            }
-        }
-
-        item {
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                text = "Saved Reminders",
-                style = MaterialTheme.typography.titleLarge
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            OutlinedTextField(
-                value = reminderSearchQuery,
-                onValueChange = { reminderSearchQuery = it },
-                label = { Text("Search reminders") },
-                placeholder = { Text("Search by title...") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf("All", "Pending", "Completed").forEach { option ->
-                    FilterChip(
-                        selected = reminderFilter == option,
-                        onClick = { reminderFilter = option },
-                        label = { Text(option) }
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Box(modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
-                    onClick = { showSortMenu = true },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Sort: $reminderSort")
-                }
-                DropdownMenu(
-                    expanded = showSortMenu,
-                    onDismissRequest = { showSortMenu = false }
-                ) {
-                    sortOptions.forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(option) },
-                            onClick = {
-                                reminderSort = option
-                                showSortMenu = false
-                            }
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            if (visibleReminders.isEmpty()) {
-                Text(
-                    text = "No reminders found.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        items(visibleReminders, key = { it.id }) { reminder ->
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 6.dp)
-                    .clickable { onViewReminder(reminder) }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(
-                        checked = reminder.isCompleted,
-                        onCheckedChange = {
-                            onToggleComplete(reminder)
-                        }
-                    )
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(reminder.title)
-
-                        Text(
-                            text = SimpleDateFormat(
-                                "MMM dd, yyyy • hh:mm a",
-                                locale
-                            ).format(Date(reminder.reminderTime))
-                        )
-
-                        Text(
-                            if (reminder.isCompleted) "Completed" else "Pending"
-                        )
-
-                        if (!reminder.isCompleted &&
-                            reminder.reminderTime < System.currentTimeMillis()
-                        ) {
-                            Text(
-                                text = "OVERDUE",
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                        }
-
-                        reminder.itemId?.let { itemId ->
-                            val linkedItem = belongings.firstOrNull {
-                                it.id == itemId
-                            }
-
-                            Text(
-                                text = "Belonging: ${linkedItem?.name ?: "Unavailable"}",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    }
-
-                    TextButton(
-                        onClick = {
-                            editingReminder = reminder
-                            title = reminder.title
-                            selectedItemId = reminder.itemId
-
-                            val calendar = Calendar.getInstance().apply {
-                                timeInMillis = reminder.reminderTime
-                            }
-
-                            selectedDate = reminder.reminderTime
-                            selectedHour = calendar.get(Calendar.HOUR_OF_DAY)
-                            selectedMinute = calendar.get(Calendar.MINUTE)
-
-                            dateState.selectedDateMillis = reminder.reminderTime
-                            timeState.hour = selectedHour
-                            timeState.minute = selectedMinute
-                        }
-                    ) {
-                        Text("Edit")
-                    }
-
-                    IconButton(onClick = { reminderToDelete = reminder }) {
-                        Icon(
-                            imageVector = Icons.Default.Delete,
-                            contentDescription = "Delete reminder"
-                        )
                     }
                 }
             }
@@ -1571,75 +1353,219 @@ fun ReminderScreen(
         )
     }
 
-    if (showDayReminders) {
+    val actionReminder = selectedReminderForAction
+    if (actionReminder != null) {
+        val linkedItem = belongings.firstOrNull {
+            it.id == actionReminder.itemId
+        }
+
         AlertDialog(
-            onDismissRequest = { showDayReminders = false },
+            onDismissRequest = { selectedReminderForAction = null },
+            title = { Text(actionReminder.title) },
+            text = {
+                Column {
+                    Text(
+                        text = SimpleDateFormat(
+                            "EEE, MMM dd, yyyy • hh:mm a",
+                            Locale.getDefault()
+                        ).format(Date(actionReminder.reminderTime)),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Status: " + when {
+                            actionReminder.isCompleted -> "Completed"
+                            actionReminder.reminderTime < System.currentTimeMillis() -> "Overdue"
+                            else -> "Pending"
+                        },
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Location: ${linkedItem?.location ?: "—"}",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        text = "Description: ${linkedItem?.description ?: "—"}",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        title = actionReminder.title
+                        selectedItemId = actionReminder.itemId
+                        selectedDate = actionReminder.reminderTime
+                        val calendar = Calendar.getInstance().apply {
+                            timeInMillis = actionReminder.reminderTime
+                        }
+                        selectedHour = calendar.get(Calendar.HOUR_OF_DAY)
+                        selectedMinute = calendar.get(Calendar.MINUTE)
+                        dateState.selectedDateMillis = actionReminder.reminderTime
+                        timeState.hour = selectedHour
+                        timeState.minute = selectedMinute
+                        editingReminder = actionReminder
+                        selectedReminderForAction = null
+                        showReminderForm = true
+                    }
+                ) {
+                    Text("Edit")
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(
+                        onClick = {
+                            reminderToDelete = actionReminder
+                            selectedReminderForAction = null
+                        }
+                    ) {
+                        Text("Delete", color = MaterialTheme.colorScheme.error)
+                    }
+                    TextButton(onClick = { selectedReminderForAction = null }) {
+                        Text("Close")
+                    }
+                }
+            }
+        )
+    }
+
+    if (showReminderForm) {
+        AlertDialog(
+            onDismissRequest = { showReminderForm = false },
             title = {
-                Text(
-                    SimpleDateFormat("EEE, MMM dd, yyyy", Locale.getDefault())
-                        .format(Date(selectedCalendarDate))
-                )
+                Text(if (editingReminder != null) "Edit Reminder" else "Add Reminder")
             },
             text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState())
-                ) {
-                    if (selectedDayReminders.isEmpty()) {
-                        Text("No reminders on this date.")
-                    } else {
-                        selectedDayReminders.forEach { reminder ->
-                            val linkedItem = belongings.firstOrNull {
-                                it.id == reminder.itemId
-                            }
-                            Column(
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text("Reminder title") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedButton(
+                        onClick = { showItemPicker = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        val selectedItem = belongings.firstOrNull {
+                            it.id == selectedItemId
+                        }
+
+                        Text(
+                            selectedItem?.name ?: "Link to a belonging (Optional)"
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            OutlinedTextField(
+                                value = selectedDateText,
+                                onValueChange = {},
+                                label = { Text("Date") },
+                                modifier = Modifier.fillMaxWidth(),
+                                readOnly = true,
+                                singleLine = true
+                            )
+                            Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 6.dp)
-                            ) {
-                                Text(
-                                    text = SimpleDateFormat(
-                                        "hh:mm a",
-                                        Locale.getDefault()
-                                    ).format(Date(reminder.reminderTime)),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = reminder.title,
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                Text(
-                                    text = "Location: ${linkedItem?.location ?: "—"}",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                Text(
-                                    text = "Description: ${linkedItem?.description ?: "—"}",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
+                                    .matchParentSize()
+                                    .semantics {
+                                        contentDescription = "Choose date: $selectedDateText"
+                                    }
+                                    .clickable(role = Role.Button) {
+                                        dateState.selectedDateMillis = selectedDate
+                                        showDatePicker = true
+                                    }
+                            )
+                        }
+
+                        Box(modifier = Modifier.weight(1f)) {
+                            OutlinedTextField(
+                                value = selectedTimeText,
+                                onValueChange = {},
+                                label = { Text("Time") },
+                                modifier = Modifier.fillMaxWidth(),
+                                readOnly = true,
+                                singleLine = true
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .semantics {
+                                        contentDescription = "Choose time: $selectedTimeText"
+                                    }
+                                    .clickable(role = Role.Button) {
+                                        timeState.hour = selectedHour
+                                        timeState.minute = selectedMinute
+                                        showTimePicker = true
+                                    }
+                            )
                         }
                     }
                 }
             },
             confirmButton = {
                 TextButton(
+                    enabled = title.isNotBlank(),
                     onClick = {
                         val calendar = Calendar.getInstance().apply {
-                            timeInMillis = selectedCalendarDate
+                            timeInMillis = selectedDate
+                            set(Calendar.HOUR_OF_DAY, selectedHour)
+                            set(Calendar.MINUTE, selectedMinute)
+                            set(Calendar.SECOND, 0)
+                            set(Calendar.MILLISECOND, 0)
                         }
-                        selectedDate = selectedCalendarDate
-                        selectedHour = calendar.get(Calendar.HOUR_OF_DAY)
-                        selectedMinute = calendar.get(Calendar.MINUTE)
-                        dateState.selectedDateMillis = selectedDate
-                        showDayReminders = false
+
+                        val existingReminder = editingReminder
+
+                        if (existingReminder != null) {
+                            onUpdateReminder(
+                                existingReminder.copy(
+                                    title = title.trim(),
+                                    itemId = selectedItemId,
+                                    reminderTime = calendar.timeInMillis
+                                )
+                            )
+                        } else {
+                            onAddReminder(
+                                Reminder(
+                                    title = title.trim(),
+                                    itemId = selectedItemId,
+                                    reminderTime = calendar.timeInMillis
+                                )
+                            )
+                        }
+
+                        title = ""
+                        selectedItemId = null
+                        editingReminder = null
+                        showReminderForm = false
                     }
                 ) {
-                    Text("Use this date")
+                    Text(if (editingReminder != null) "Update" else "Save")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDayReminders = false }) {
-                    Text("Close")
+                TextButton(
+                    onClick = {
+                        title = ""
+                        selectedItemId = null
+                        editingReminder = null
+                        showReminderForm = false
+                    }
+                ) {
+                    Text("Cancel")
                 }
             }
         )
