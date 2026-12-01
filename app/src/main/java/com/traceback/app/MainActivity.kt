@@ -856,6 +856,9 @@ fun ReminderScreen(
 
     var reminderSearchQuery by rememberSaveable { mutableStateOf("") }
     var reminderFilter by rememberSaveable { mutableStateOf("All") }
+    var reminderSort by rememberSaveable { mutableStateOf("Nearest date") }
+    var showSortMenu by remember { mutableStateOf(false) }
+    val sortOptions = listOf("Nearest date", "Latest date", "Title A-Z")
     var selectedHour by remember { mutableIntStateOf(initialHour) }
     var selectedMinute by remember { mutableIntStateOf(initialMinute) }
     val selectedDateText = remember(selectedDate, locale) {
@@ -871,16 +874,24 @@ fun ReminderScreen(
         SimpleDateFormat("hh:mm a", locale).format(time)
     }
 
-    val visibleReminders = remember(reminders, reminderSearchQuery, reminderFilter) {
-        reminders.filter { reminder ->
-            val matchesSearch = reminder.title.contains(reminderSearchQuery, ignoreCase = true)
-            val matchesFilter = when (reminderFilter) {
-                "Pending" -> !reminder.isCompleted
-                "Completed" -> reminder.isCompleted
-                else -> true
+    val visibleReminders = remember(reminders, reminderSearchQuery, reminderFilter, reminderSort) {
+        reminders
+            .filter { reminder ->
+                val matchesSearch = reminder.title.contains(reminderSearchQuery, ignoreCase = true)
+                val matchesFilter = when (reminderFilter) {
+                    "Pending" -> !reminder.isCompleted
+                    "Completed" -> reminder.isCompleted
+                    else -> true
+                }
+                matchesSearch && matchesFilter
             }
-            matchesSearch && matchesFilter
-        }
+            .let { list ->
+                when (reminderSort) {
+                    "Latest date" -> list.sortedByDescending { it.reminderTime }
+                    "Title A-Z" -> list.sortedBy { it.title.lowercase() }
+                    else -> list.sortedBy { it.reminderTime }
+                }
+            }
     }
 
     Column(
@@ -918,51 +929,54 @@ fun ReminderScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        Box(modifier = Modifier.fillMaxWidth()) {
-            OutlinedTextField(
-                value = selectedDateText,
-                onValueChange = {},
-                label = { Text("Date") },
-                modifier = Modifier.fillMaxWidth(),
-                readOnly = true,
-                singleLine = true
-            )
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .semantics {
-                        contentDescription = "Choose date: $selectedDateText"
-                    }
-                    .clickable(role = Role.Button) {
-                        dateState.selectedDateMillis = selectedDate
-                        showDatePicker = true
-                    }
-            )
-        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                OutlinedTextField(
+                    value = selectedDateText,
+                    onValueChange = {},
+                    label = { Text("Date") },
+                    modifier = Modifier.fillMaxWidth(),
+                    readOnly = true,
+                    singleLine = true
+                )
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .semantics {
+                            contentDescription = "Choose date: $selectedDateText"
+                        }
+                        .clickable(role = Role.Button) {
+                            dateState.selectedDateMillis = selectedDate
+                            showDatePicker = true
+                        }
+                )
+            }
 
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Box(modifier = Modifier.fillMaxWidth()) {
-            OutlinedTextField(
-                value = selectedTimeText,
-                onValueChange = {},
-                label = { Text("Time") },
-                modifier = Modifier.fillMaxWidth(),
-                readOnly = true,
-                singleLine = true
-            )
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .semantics {
-                        contentDescription = "Choose time: $selectedTimeText"
-                    }
-                    .clickable(role = Role.Button) {
-                        timeState.hour = selectedHour
-                        timeState.minute = selectedMinute
-                        showTimePicker = true
-                    }
-            )
+            Box(modifier = Modifier.weight(1f)) {
+                OutlinedTextField(
+                    value = selectedTimeText,
+                    onValueChange = {},
+                    label = { Text("Time") },
+                    modifier = Modifier.fillMaxWidth(),
+                    readOnly = true,
+                    singleLine = true
+                )
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .semantics {
+                            contentDescription = "Choose time: $selectedTimeText"
+                        }
+                        .clickable(role = Role.Button) {
+                            timeState.hour = selectedHour
+                            timeState.minute = selectedMinute
+                            showTimePicker = true
+                        }
+                )
+            }
         }
 
         Button(
@@ -1049,6 +1063,31 @@ fun ReminderScreen(
                     onClick = { reminderFilter = option },
                     label = { Text(option) }
                 )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Box(modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = { showSortMenu = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Sort: $reminderSort")
+            }
+            DropdownMenu(
+                expanded = showSortMenu,
+                onDismissRequest = { showSortMenu = false }
+            ) {
+                sortOptions.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option) },
+                        onClick = {
+                            reminderSort = option
+                            showSortMenu = false
+                        }
+                    )
+                }
             }
         }
 
