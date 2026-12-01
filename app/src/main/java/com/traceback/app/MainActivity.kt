@@ -849,6 +849,10 @@ fun ReminderScreen(
     var showItemPicker by remember {
     mutableStateOf(false)
 }
+
+    var reminderToDelete by remember {
+    mutableStateOf<Reminder?>(null)
+}
     var selectedHour by remember { mutableIntStateOf(initialHour) }
     var selectedMinute by remember { mutableIntStateOf(initialMinute) }
     val selectedDateText = remember(selectedDate, locale) {
@@ -1076,7 +1080,7 @@ fun ReminderScreen(
                         Text("Edit")
 }
 
-                        IconButton(onClick = { onDelete(reminder) }) {
+                        IconButton(onClick = { reminderToDelete = reminder }) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
                                 contentDescription = "Delete reminder"
@@ -1175,6 +1179,42 @@ fun ReminderScreen(
         }
     )
 }
+
+    if (reminderToDelete != null) {
+        AlertDialog(
+            onDismissRequest = { reminderToDelete = null },
+            title = {
+                Text("Delete Reminder?")
+            },
+            text = {
+                Text(
+                    "Are you sure you want to delete \"${reminderToDelete?.title}\"? This action cannot be undone."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        reminderToDelete?.let { reminder ->
+                            onDelete(reminder)
+                        }
+                        reminderToDelete = null
+                    }
+                ) {
+                    Text(
+                        "Delete",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { reminderToDelete = null }
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 }
 
 
