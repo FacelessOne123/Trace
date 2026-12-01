@@ -9,6 +9,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -25,6 +26,7 @@ object AppUpdater {
 
     private const val REPO = "FacelessOne123/Trace"
     private const val LATEST_RELEASE_URL = "https://api.github.com/repos/$REPO/releases/latest"
+    private const val RELEASES_URL = "https://api.github.com/repos/$REPO/releases?per_page=10"
     private const val USER_AGENT = "TraceBack-Android"
 
     data class UpdateInfo(
@@ -59,66 +61,110 @@ object AppUpdater {
         }
 
     fun checkForUpdate(context: Context): CheckResult {
-        var connection: HttpURLConnection? = null
         return try {
-            connection = (URL(LATEST_RELEASE_URL).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 15_000
-                readTimeout = 15_000
-                setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", USER_AGENT)
-            }
+            val latest = requestJson(LATEST_RELEASE_URL)
+            when (latest.status) {
+                HttpURLConnection.HTTP_OK -> resultFromRelease(context, JSONObject(latest.body))
 
-            val code = connection.responseCode
-            if (code != HttpURLConnection.HTTP_OK) {
-                return CheckResult.Failure("GitHub returned HTTP $code.")
-            }
+                HttpURLConnection.HTTP_NOT_FOUND -> {
+                    // `/releases/latest` 404s when the repository is private or when no
+                    // published release exists. The list endpoint tells those cases apart.
+                    val list = requestJson(RELEASES_URL)
+                    when (list.status) {
+                        HttpURLConnection.HTTP_OK -> {
+                            val releases = JSONArray(list.body)
+                            val release = (0 until releases.length())
+                                .mapNotNull { releases.optJSONObject(it) }
+                                .firstOrNull {
+                                    !it.optBoolean("draft") && !it.optBoolean("prerelease")
+                                }
+                            if (release != null) {
+                                resultFromRelease(context, release)
+                            } else {
+                                CheckResult.Failure("No published release found on GitHub yet.")
+                            }
+                        }
 
-            val body = connection.inputStream.bufferedReader().use { it.readText() }
-            val json = JSONObject(body)
-            val tag = json.optString("tag_name")
-            if (tag.isBlank()) {
-                return CheckResult.Failure("Latest release has no version tag.")
-            }
+                        HttpURLConnection.HTTP_NOT_FOUND -> CheckResult.Failure(
+                            "GitHub returned HTTP 404. The Trace repository must be public " +
+                                "and have a published release."
+                        )
 
-            val assets = json.optJSONArray("assets")
-            var apkName: String? = null
-            var apkUrl: String? = null
-            var digest: String? = null
-            if (assets != null) {
-                for (i in 0 until assets.length()) {
-                    val asset = assets.getJSONObject(i)
-                    val name = asset.optString("name")
-                    if (name.endsWith(".apk", ignoreCase = true)) {
-                        apkName = name
-                        apkUrl = asset.optString("browser_download_url")
-                        digest = asset.optString("digest").takeIf { it.isNotBlank() }
-                        break
+                        else -> CheckResult.Failure("GitHub returned HTTP ${list.status}.")
                     }
                 }
-            }
-            if (apkName.isNullOrBlank() || apkUrl.isNullOrBlank()) {
-                return CheckResult.Failure("Latest release does not contain an APK.")
-            }
 
-            val remoteVersion = tag.trim().removePrefix("v").removePrefix("V")
-            val currentVersion = installedVersionName(context)
-            if (isNewerVersion(remoteVersion, currentVersion)) {
-                CheckResult.Available(
-                    UpdateInfo(
-                        versionName = remoteVersion,
-                        releaseNotes = json.optString("body").trim(),
-                        downloadUrl = apkUrl,
-                        assetName = apkName,
-                        sha256 = digest?.removePrefix("sha256:")
-                    )
+                HttpURLConnection.HTTP_FORBIDDEN -> CheckResult.Failure(
+                    "GitHub rate limit reached. Try again later."
                 )
-            } else {
-                CheckResult.UpToDate(currentVersion)
+
+                else -> CheckResult.Failure("GitHub returned HTTP ${latest.status}.")
             }
         } catch (e: Exception) {
             CheckResult.Failure(e.message ?: "Could not reach GitHub.")
+        }
+    }
+
+    private data class Response(val status: Int, val body: String)
+
+    private fun requestJson(url: String): Response {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 15_000
+            instanceFollowRedirects = true
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", USER_AGENT)
+        }
+        return try {
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            Response(status, body)
         } finally {
-            connection?.disconnect()
+            connection.disconnect()
+        }
+    }
+
+    private fun resultFromRelease(context: Context, json: JSONObject): CheckResult {
+        val tag = json.optString("tag_name")
+        if (tag.isBlank()) {
+            return CheckResult.Failure("Latest release has no version tag.")
+        }
+
+        val assets = json.optJSONArray("assets")
+        var apkName: String? = null
+        var apkUrl: String? = null
+        var digest: String? = null
+        if (assets != null) {
+            for (i in 0 until assets.length()) {
+                val asset = assets.getJSONObject(i)
+                val name = asset.optString("name")
+                if (name.endsWith(".apk", ignoreCase = true)) {
+                    apkName = name
+                    apkUrl = asset.optString("browser_download_url")
+                    digest = asset.optString("digest").takeIf { it.isNotBlank() }
+                    break
+                }
+            }
+        }
+        if (apkName.isNullOrBlank() || apkUrl.isNullOrBlank()) {
+            return CheckResult.Failure("Latest release does not contain an APK.")
+        }
+
+        val remoteVersion = tag.trim().removePrefix("v").removePrefix("V")
+        val currentVersion = installedVersionName(context)
+        return if (isNewerVersion(remoteVersion, currentVersion)) {
+            CheckResult.Available(
+                UpdateInfo(
+                    versionName = remoteVersion,
+                    releaseNotes = json.optString("body").trim(),
+                    downloadUrl = apkUrl,
+                    assetName = apkName,
+                    sha256 = digest?.removePrefix("sha256:")
+                )
+            )
+        } else {
+            CheckResult.UpToDate(currentVersion)
         }
     }
 
@@ -135,8 +181,14 @@ object AppUpdater {
                 instanceFollowRedirects = true
                 setRequestProperty("User-Agent", USER_AGENT)
             }
-            if (connection.responseCode !in 200..299) {
-                throw IOException("Download failed (HTTP ${connection.responseCode}).")
+            val status = connection.responseCode
+            if (status == HttpURLConnection.HTTP_NOT_FOUND) {
+                throw IOException(
+                    "Update download returned HTTP 404. The release asset is no longer available."
+                )
+            }
+            if (status !in 200..299) {
+                throw IOException("Download failed (HTTP $status).")
             }
 
             val total = connection.contentLengthLong

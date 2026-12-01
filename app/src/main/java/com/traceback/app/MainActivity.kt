@@ -817,7 +817,14 @@ fun ReminderScreen(
         initialSelectedDateMillis = initialSelectedDateMillis
     )
 
-    val timeState = rememberTimePickerState()
+    val now = remember { Calendar.getInstance() }
+    val initialHour = remember { now.get(Calendar.HOUR_OF_DAY) }
+    val initialMinute = remember { now.get(Calendar.MINUTE) }
+
+    val timeState = rememberTimePickerState(
+        initialHour = initialHour,
+        initialMinute = initialMinute
+    )
 
     var selectedDate by remember {
         mutableLongStateOf(initialSelectedDateMillis)
@@ -830,8 +837,8 @@ fun ReminderScreen(
     var showItemPicker by remember {
     mutableStateOf(false)
 }
-    var selectedHour by remember { mutableIntStateOf(timeState.hour) }
-    var selectedMinute by remember { mutableIntStateOf(timeState.minute) }
+    var selectedHour by remember { mutableIntStateOf(initialHour) }
+    var selectedMinute by remember { mutableIntStateOf(initialMinute) }
     val selectedDateText = remember(selectedDate, locale) {
         SimpleDateFormat("MMM dd, yyyy", locale).apply {
             timeZone = TimeZone.getTimeZone("UTC")
@@ -919,7 +926,11 @@ fun ReminderScreen(
                     .semantics {
                         contentDescription = "Choose time: $selectedTimeText"
                     }
-                    .clickable(role = Role.Button) { showTimePicker = true }
+                    .clickable(role = Role.Button) {
+                        timeState.hour = selectedHour
+                        timeState.minute = selectedMinute
+                        showTimePicker = true
+                    }
             )
         }
 
