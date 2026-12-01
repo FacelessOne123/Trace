@@ -803,6 +803,46 @@ fun SettingsScreen(title: String) {
 }
 
 
+private fun utcMidnightOf(year: Int, month: Int, day: Int): Long =
+    Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(year, month, day, 0, 0, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+private fun localDateParts(utcMillis: Long): Triple<Int, Int, Int> =
+    Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        timeInMillis = utcMillis
+    }.let {
+        Triple(
+            it.get(Calendar.YEAR),
+            it.get(Calendar.MONTH),
+            it.get(Calendar.DAY_OF_MONTH)
+        )
+    }
+
+private fun utcMidnightOfLocalDate(localMillis: Long): Long {
+    val local = Calendar.getInstance().apply { timeInMillis = localMillis }
+    return utcMidnightOf(
+        local.get(Calendar.YEAR),
+        local.get(Calendar.MONTH),
+        local.get(Calendar.DAY_OF_MONTH)
+    )
+}
+
+private fun reminderTimeFrom(utcDateMillis: Long, hour: Int, minute: Int): Long {
+    val (year, month, day) = localDateParts(utcDateMillis)
+    return Calendar.getInstance().apply {
+        clear()
+        set(year, month, day, hour, minute, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+}
+
+private fun Reminder.isOverdue(now: Long = System.currentTimeMillis()): Boolean =
+    !isCompleted && reminderTime < now
+
+
 @Composable
 fun SummaryCard(
     label: String,
@@ -886,9 +926,7 @@ fun ReminderScreen(
 
     val currentTime = System.currentTimeMillis()
 
-    val overdueReminders = reminders.count {
-    !it.isCompleted && it.reminderTime < currentTime
-}
+    val overdueReminders = reminders.count { it.isOverdue(currentTime) }
 
     val totalReminders = reminders.size
     val pendingReminders = reminders.count { !it.isCompleted }
@@ -959,7 +997,7 @@ fun ReminderScreen(
         "Total" -> reminders
         "Pending" -> reminders.filter { !it.isCompleted }
         "Completed" -> reminders.filter { it.isCompleted }
-        "Overdue" -> reminders.filter { !it.isCompleted && it.reminderTime < currentTime }
+        "Overdue" -> reminders.filter { it.isOverdue(currentTime) }
         else -> selectedDayReminders
     }
 
@@ -995,10 +1033,11 @@ fun ReminderScreen(
                         editingReminder = null
                         title = ""
                         selectedItemId = null
-                        selectedDate = initialSelectedDateMillis
+                        selectedDate = utcMidnightOfLocalDate(selectedCalendarDate)
                         dateState.selectedDateMillis = selectedDate
-                        selectedHour = initialHour
-                        selectedMinute = initialMinute
+                        val clock = Calendar.getInstance()
+                        selectedHour = clock.get(Calendar.HOUR_OF_DAY)
+                        selectedMinute = clock.get(Calendar.MINUTE)
                         timeState.hour = selectedHour
                         timeState.minute = selectedMinute
                         showReminderForm = true
@@ -1268,13 +1307,11 @@ fun ReminderScreen(
                                     Text(
                                         text = when {
                                             reminder.isCompleted -> "Completed"
-                                            reminder.reminderTime < System.currentTimeMillis() -> "Overdue"
+                                            reminder.isOverdue() -> "Overdue"
                                             else -> "Pending"
                                         },
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = if (!reminder.isCompleted &&
-                                            reminder.reminderTime < System.currentTimeMillis()
-                                        ) {
+                                        color = if (reminder.isOverdue()) {
                                             MaterialTheme.colorScheme.error
                                         } else {
                                             MaterialTheme.colorScheme.onSurfaceVariant
@@ -1287,9 +1324,34 @@ fun ReminderScreen(
                                     style = MaterialTheme.typography.titleMedium
                                 )
 
-                                linkedItem?.let {
+                                if (linkedItem != null) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.padding(top = 6.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(
+                                                horizontal = 8.dp,
+                                                vertical = 4.dp
+                                            ),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "🔗 ${linkedItem.name}",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = " • ${linkedItem.location}",
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                    }
+                                } else {
                                     Text(
-                                        text = "📍 ${it.location}",
+                                        text = "General reminder",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1375,12 +1437,41 @@ fun ReminderScreen(
                     Text(
                         text = "Status: " + when {
                             actionReminder.isCompleted -> "Completed"
-                            actionReminder.reminderTime < System.currentTimeMillis() -> "Overdue"
+                            actionReminder.isOverdue() -> "Overdue"
                             else -> "Pending"
                         },
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Spacer(modifier = Modifier.height(6.dp))
+                    if (linkedItem != null) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(
+                                    horizontal = 8.dp,
+                                    vertical = 4.dp
+                                ),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "🔗 ${linkedItem.name}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                    } else {
+                        Text(
+                            text = "Belonging: General reminder",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                    }
                     Text(
                         text = "Location: ${linkedItem?.location ?: "—"}",
                         style = MaterialTheme.typography.bodyMedium
@@ -1396,13 +1487,13 @@ fun ReminderScreen(
                     onClick = {
                         title = actionReminder.title
                         selectedItemId = actionReminder.itemId
-                        selectedDate = actionReminder.reminderTime
+                        selectedDate = utcMidnightOfLocalDate(actionReminder.reminderTime)
                         val calendar = Calendar.getInstance().apply {
                             timeInMillis = actionReminder.reminderTime
                         }
                         selectedHour = calendar.get(Calendar.HOUR_OF_DAY)
                         selectedMinute = calendar.get(Calendar.MINUTE)
-                        dateState.selectedDateMillis = actionReminder.reminderTime
+                        dateState.selectedDateMillis = selectedDate
                         timeState.hour = selectedHour
                         timeState.minute = selectedMinute
                         editingReminder = actionReminder
@@ -1519,13 +1610,11 @@ fun ReminderScreen(
                 TextButton(
                     enabled = title.isNotBlank(),
                     onClick = {
-                        val calendar = Calendar.getInstance().apply {
-                            timeInMillis = selectedDate
-                            set(Calendar.HOUR_OF_DAY, selectedHour)
-                            set(Calendar.MINUTE, selectedMinute)
-                            set(Calendar.SECOND, 0)
-                            set(Calendar.MILLISECOND, 0)
-                        }
+                        val reminderTime = reminderTimeFrom(
+                            selectedDate,
+                            selectedHour,
+                            selectedMinute
+                        )
 
                         val existingReminder = editingReminder
 
@@ -1534,7 +1623,7 @@ fun ReminderScreen(
                                 existingReminder.copy(
                                     title = title.trim(),
                                     itemId = selectedItemId,
-                                    reminderTime = calendar.timeInMillis
+                                    reminderTime = reminderTime
                                 )
                             )
                         } else {
@@ -1542,7 +1631,7 @@ fun ReminderScreen(
                                 Reminder(
                                     title = title.trim(),
                                     itemId = selectedItemId,
-                                    reminderTime = calendar.timeInMillis
+                                    reminderTime = reminderTime
                                 )
                             )
                         }
