@@ -793,6 +793,33 @@ fun SettingsScreen(title: String) {
 }
 
 
+@Composable
+fun SummaryCard(
+    label: String,
+    count: Int,
+    modifier: Modifier = Modifier
+) {
+    Card(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReminderScreen(
@@ -903,6 +930,29 @@ fun ReminderScreen(
             text = "Your Reminders",
             style = MaterialTheme.typography.headlineMedium
         )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SummaryCard(
+                label = "Total",
+                count = reminders.size,
+                modifier = Modifier.weight(1f)
+            )
+            SummaryCard(
+                label = "Pending",
+                count = reminders.count { !it.isCompleted },
+                modifier = Modifier.weight(1f)
+            )
+            SummaryCard(
+                label = "Completed",
+                count = reminders.count { it.isCompleted },
+                modifier = Modifier.weight(1f)
+            )
+        }
 
         Spacer(modifier = Modifier.height(16.dp))
 
