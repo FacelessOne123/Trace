@@ -59,10 +59,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.TextButton
-import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Locale
-import java.util.Date
 
 class MainActivity : ComponentActivity() {
 
