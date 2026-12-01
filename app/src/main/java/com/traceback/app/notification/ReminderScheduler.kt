@@ -5,13 +5,14 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.os.Build
+import com.traceback.app.MainActivity
 import com.traceback.app.data.entity.Reminder
 
 object ReminderScheduler {
 
     fun schedule(context: Context, reminder: Reminder) {
-        if (reminder.isCompleted || reminder.reminderTime <= System.currentTimeMillis()) {
+        val now = System.currentTimeMillis()
+        if (reminder.isCompleted || reminder.reminderTime <= now) {
             return
         }
 
@@ -22,6 +23,7 @@ object ReminderScheduler {
         val intent = Intent(context, ReminderReceiver::class.java).apply {
             putExtra("reminder_id", reminder.id)
             putExtra("reminder_title", reminder.title)
+            putExtra("reminder_time", reminder.reminderTime)
         }
 
         val pendingIntent = PendingIntent.getBroadcast(
@@ -31,19 +33,25 @@ object ReminderScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            alarmManager.setAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                reminder.reminderTime,
-                pendingIntent
-            )
-        } else {
-            alarmManager.set(
-                AlarmManager.RTC_WAKEUP,
-                reminder.reminderTime,
-                pendingIntent
-            )
-        }
+        val showIntent = PendingIntent.getActivity(
+            context,
+            reminder.id,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        // setAlarmClock is exact, uses the device wall clock (RTC) and does not
+        // require the SCHEDULE_EXACT_ALARM permission, so it matches the phone
+        // clock without drifting.
+        val alarmClockInfo = AlarmManager.AlarmClockInfo(
+            reminder.reminderTime,
+            showIntent
+        )
+
+        alarmManager.setAlarmClock(alarmClockInfo, pendingIntent)
     }
 
     fun cancel(context: Context, reminderId: Int) {

@@ -148,6 +148,12 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
     initial = emptyList()
 )
 
+    LaunchedEffect(reminders) {
+        reminders.forEach { reminder ->
+            ReminderScheduler.schedule(context, reminder)
+        }
+    }
+
     Scaffold(
         bottomBar = {
             if (!showAddScreen && selectedItem == null && selectedReminder == null) {
@@ -155,7 +161,21 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
                     listOf("Home", "History", "Reminders", "Settings").forEach { tab ->
                         NavigationBarItem(
                             selected = selectedTab == tab,
-                            onClick = { selectedTab = tab },
+                            onClick = {
+                                selectedTab = tab
+                                if (
+                                    tab == "Reminders" &&
+                                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.POST_NOTIFICATIONS
+                                    ) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    notificationPermissionLauncher.launch(
+                                        Manifest.permission.POST_NOTIFICATIONS
+                                    )
+                                }
+                            },
                             icon = {
                                 Text(
                                     when (tab) {

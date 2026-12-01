@@ -19,6 +19,10 @@ class ReminderReceiver : BroadcastReceiver() {
         val reminderId = intent.getIntExtra("reminder_id", 0)
         val reminderTitle = intent.getStringExtra("reminder_title")
             ?: "Your reminder is due"
+        val reminderTime = intent.getLongExtra(
+            "reminder_time",
+            System.currentTimeMillis()
+        )
         
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -49,6 +53,10 @@ class ReminderReceiver : BroadcastReceiver() {
             .setContentTitle("TraceBack Reminder")
             .setContentText(reminderTitle)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setWhen(reminderTime)
+            .setShowWhen(true)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
             .build()
