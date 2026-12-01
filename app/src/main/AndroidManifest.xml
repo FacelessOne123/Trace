@@ -22,6 +22,11 @@
         android:enabled="true"
         android:exported="false" />
 
+        <receiver
+        android:name=".notifications.ReminderActionReceiver"
+        android:enabled="true"
+        android:exported="false" />
+
 
         <receiver
         android:name=".notifications.BootReceiver"

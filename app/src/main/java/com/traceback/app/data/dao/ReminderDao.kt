@@ -21,6 +21,9 @@ interface ReminderDao {
     @Query("SELECT * FROM reminders WHERE isCompleted = 0 ORDER BY reminderTime ASC")
     fun getActiveReminders(): Flow<List<Reminder>>
 
+    @Query("SELECT * FROM reminders WHERE id = :id")
+    suspend fun getReminderById(id: Int): Reminder?
+
     @Update
     suspend fun updateReminder(reminder: Reminder)
 

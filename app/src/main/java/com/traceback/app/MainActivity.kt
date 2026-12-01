@@ -37,6 +37,7 @@ import com.traceback.app.viewmodel.ItemViewModel
 import com.traceback.app.viewmodel.ItemViewModelFactory
 import com.traceback.app.ui.theme.TraceBackTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -54,6 +55,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import java.util.Calendar
 import java.util.TimeZone
 import com.traceback.app.notifications.NotificationHelper
+import com.traceback.app.notifications.NotificationSettings
+import com.traceback.app.notifications.ReminderNotificationSettings
 import com.traceback.app.notifications.ReminderScheduler
 import android.Manifest
 import android.content.pm.PackageManager
@@ -84,7 +87,7 @@ class MainActivity : ComponentActivity() {
             this,
             factory
         )[ItemViewModel::class.java]
-        NotificationHelper.createNotificationChannel(this)
+        NotificationHelper.ensureChannel(this)
         setContent {
             TraceBackTheme {
                 TraceBackApp(itemViewModel)
@@ -661,6 +664,29 @@ fun SettingsScreen(title: String) {
     val scope = rememberCoroutineScope()
     val currentVersion = remember { AppUpdater.installedVersionName(context) }
 
+    var notificationSettings by remember {
+        mutableStateOf(NotificationSettings.load(context))
+    }
+
+    fun applyNotificationSettings(updated: ReminderNotificationSettings) {
+        notificationSettings = updated
+        NotificationSettings.save(context, updated)
+        NotificationHelper.ensureChannel(context)
+
+        scope.launch {
+            val active = DatabaseProvider.getDatabase(context)
+                .reminderDao()
+                .getActiveReminders()
+                .first()
+
+            if (updated.enabled) {
+                active.forEach { ReminderScheduler.schedule(context, it) }
+            } else {
+                active.forEach { ReminderScheduler.cancel(context, it.id) }
+            }
+        }
+    }
+
     var status by remember {
         mutableStateOf("Check GitHub for the latest TraceBack release.")
     }
@@ -816,6 +842,119 @@ fun SettingsScreen(title: String) {
                             else -> "Check for updates"
                         }
                     )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp)
+            ) {
+                Text(
+                    text = "Reminder Notifications",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = "Customize how reminders notify you.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Reminder notifications")
+                        Text(
+                            text = "Alert me when a reminder is due",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = notificationSettings.enabled,
+                        onCheckedChange = { checked ->
+                            applyNotificationSettings(
+                                notificationSettings.copy(enabled = checked)
+                            )
+                        }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Notification sound")
+                    Switch(
+                        checked = notificationSettings.sound,
+                        onCheckedChange = { checked ->
+                            applyNotificationSettings(
+                                notificationSettings.copy(sound = checked)
+                            )
+                        }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Vibration")
+                    Switch(
+                        checked = notificationSettings.vibration,
+                        onCheckedChange = { checked ->
+                            applyNotificationSettings(
+                                notificationSettings.copy(vibration = checked)
+                            )
+                        }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = "Notification priority",
+                    style = MaterialTheme.typography.titleSmall
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ReminderNotificationSettings.PRIORITIES.forEach { option ->
+                        FilterChip(
+                            selected = notificationSettings.priority == option,
+                            onClick = {
+                                applyNotificationSettings(
+                                    notificationSettings.copy(priority = option)
+                                )
+                            },
+                            label = { Text(option) }
+                        )
+                    }
                 }
             }
         }

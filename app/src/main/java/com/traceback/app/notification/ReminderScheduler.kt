@@ -16,6 +16,10 @@ object ReminderScheduler {
             return
         }
 
+        if (!NotificationSettings.load(context).enabled) {
+            return
+        }
+
         val alarmManager = context.getSystemService(
             Context.ALARM_SERVICE
         ) as AlarmManager
