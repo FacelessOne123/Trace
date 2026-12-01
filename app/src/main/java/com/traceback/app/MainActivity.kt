@@ -1483,25 +1483,37 @@ fun ReminderScreen(
                 }
             },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        title = actionReminder.title
-                        selectedItemId = actionReminder.itemId
-                        selectedDate = utcMidnightOfLocalDate(actionReminder.reminderTime)
-                        val calendar = Calendar.getInstance().apply {
-                            timeInMillis = actionReminder.reminderTime
+                Row {
+                    if (!actionReminder.isCompleted) {
+                        TextButton(
+                            onClick = {
+                                onToggleComplete(actionReminder)
+                                selectedReminderForAction = null
+                            }
+                        ) {
+                            Text("Done")
                         }
-                        selectedHour = calendar.get(Calendar.HOUR_OF_DAY)
-                        selectedMinute = calendar.get(Calendar.MINUTE)
-                        dateState.selectedDateMillis = selectedDate
-                        timeState.hour = selectedHour
-                        timeState.minute = selectedMinute
-                        editingReminder = actionReminder
-                        selectedReminderForAction = null
-                        showReminderForm = true
                     }
-                ) {
-                    Text("Edit")
+                    TextButton(
+                        onClick = {
+                            title = actionReminder.title
+                            selectedItemId = actionReminder.itemId
+                            selectedDate = utcMidnightOfLocalDate(actionReminder.reminderTime)
+                            val calendar = Calendar.getInstance().apply {
+                                timeInMillis = actionReminder.reminderTime
+                            }
+                            selectedHour = calendar.get(Calendar.HOUR_OF_DAY)
+                            selectedMinute = calendar.get(Calendar.MINUTE)
+                            dateState.selectedDateMillis = selectedDate
+                            timeState.hour = selectedHour
+                            timeState.minute = selectedMinute
+                            editingReminder = actionReminder
+                            selectedReminderForAction = null
+                            showReminderForm = true
+                        }
+                    ) {
+                        Text("Edit")
+                    }
                 }
             },
             dismissButton = {
