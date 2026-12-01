@@ -56,6 +56,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.TextButton
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import java.util.Date
 
 class MainActivity : ComponentActivity() {
 
@@ -835,6 +842,13 @@ fun ReminderScreen(
     var title by rememberSaveable { mutableStateOf("") }
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
+    var monthOffset by rememberSaveable {
+    mutableIntStateOf(0)
+}
+
+    var selectedCalendarDate by rememberSaveable {
+    mutableLongStateOf(System.currentTimeMillis())
+}
 
     val initialSelectedDateMillis = remember {
         val today = Calendar.getInstance()
@@ -979,6 +993,183 @@ fun ReminderScreen(
         )
     }
 }
+
+
+val displayedMonth = Calendar.getInstance().apply {
+    set(Calendar.DAY_OF_MONTH, 1)
+    add(Calendar.MONTH, monthOffset)
+}
+
+val monthLabel = SimpleDateFormat(
+    "MMMM yyyy",
+    Locale.getDefault()
+).format(displayedMonth.time)
+
+val firstDayOffset =
+    displayedMonth.get(Calendar.DAY_OF_WEEK) - 1
+
+val daysInMonth =
+    displayedMonth.getActualMaximum(Calendar.DAY_OF_MONTH)
+
+Column(
+    modifier = Modifier
+        .fillMaxWidth()
+        .padding(vertical = 12.dp)
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TextButton(onClick = { monthOffset-- }) {
+            Text("Previous")
+        }
+
+        Text(
+            text = monthLabel,
+            style = MaterialTheme.typography.titleMedium
+        )
+
+        TextButton(onClick = { monthOffset++ }) {
+            Text("Next")
+        }
+    }
+
+    val weekdays = listOf(
+        "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"
+    )
+
+    Row {
+        weekdays.forEach { day ->
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = day,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+        }
+    }
+
+    val calendarDays = (0 until 42).map { index ->
+        val day = index - firstDayOffset + 1
+        if (day in 1..daysInMonth) day else 0
+    }
+
+    calendarDays.chunked(7).forEach { week ->
+        Row {
+            week.forEach { day ->
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (day == 0) {
+                        Text(" ")
+                    } else {
+                        val dayCalendar =
+                            displayedMonth.clone() as Calendar
+
+                        dayCalendar.set(Calendar.DAY_OF_MONTH, day)
+
+                        val hasReminder = reminders.any { reminder ->
+                            val reminderCalendar =
+                                Calendar.getInstance().apply {
+                                    timeInMillis = reminder.reminderTime
+                                }
+
+                            reminderCalendar.get(Calendar.YEAR) ==
+                                dayCalendar.get(Calendar.YEAR) &&
+                            reminderCalendar.get(Calendar.MONTH) ==
+                                dayCalendar.get(Calendar.MONTH) &&
+                            reminderCalendar.get(Calendar.DAY_OF_MONTH) ==
+                                dayCalendar.get(Calendar.DAY_OF_MONTH)
+                        }
+
+                        val isSelected =
+                            Calendar.getInstance().let { selected ->
+                                selected.timeInMillis = selectedCalendarDate
+
+                                selected.get(Calendar.YEAR) ==
+                                    dayCalendar.get(Calendar.YEAR) &&
+                                selected.get(Calendar.MONTH) ==
+                                    dayCalendar.get(Calendar.MONTH) &&
+                                selected.get(Calendar.DAY_OF_MONTH) ==
+                                    dayCalendar.get(Calendar.DAY_OF_MONTH)
+                            }
+
+                        TextButton(
+                            onClick = {
+                                selectedCalendarDate =
+                                    dayCalendar.timeInMillis
+                            }
+                        ) {
+                            Column(
+                                horizontalAlignment =
+                                    Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = day.toString(),
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+
+                                if (hasReminder) {
+                                    Text(
+                                        text = "•",
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+val selectedDayReminders = reminders.filter { reminder ->
+    val reminderCalendar = Calendar.getInstance().apply {
+        timeInMillis = reminder.reminderTime
+    }
+
+    val selectedCalendar = Calendar.getInstance().apply {
+        timeInMillis = selectedCalendarDate
+    }
+
+    reminderCalendar.get(Calendar.YEAR) ==
+        selectedCalendar.get(Calendar.YEAR) &&
+    reminderCalendar.get(Calendar.MONTH) ==
+        selectedCalendar.get(Calendar.MONTH) &&
+    reminderCalendar.get(Calendar.DAY_OF_MONTH) ==
+        selectedCalendar.get(Calendar.DAY_OF_MONTH)
+}
+
+Text(
+    text = "Reminders for ${
+        SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+            .format(Date(selectedCalendarDate))
+    }",
+    style = MaterialTheme.typography.titleMedium
+)
+
+if (selectedDayReminders.isEmpty()) {
+    Text("No reminders scheduled for this day.")
+} else {
+    selectedDayReminders.forEach { reminder ->
+        Text("• ${reminder.title}")
+    }
+}
+
+
 
         Spacer(modifier = Modifier.height(16.dp))
 
