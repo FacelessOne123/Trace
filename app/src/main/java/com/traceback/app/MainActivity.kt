@@ -853,6 +853,9 @@ fun ReminderScreen(
     var reminderToDelete by remember {
     mutableStateOf<Reminder?>(null)
 }
+
+    var reminderSearchQuery by rememberSaveable { mutableStateOf("") }
+    var reminderFilter by rememberSaveable { mutableStateOf("All") }
     var selectedHour by remember { mutableIntStateOf(initialHour) }
     var selectedMinute by remember { mutableIntStateOf(initialMinute) }
     val selectedDateText = remember(selectedDate, locale) {
@@ -866,6 +869,18 @@ fun ReminderScreen(
             set(Calendar.MINUTE, selectedMinute)
         }.time
         SimpleDateFormat("hh:mm a", locale).format(time)
+    }
+
+    val visibleReminders = remember(reminders, reminderSearchQuery, reminderFilter) {
+        reminders.filter { reminder ->
+            val matchesSearch = reminder.title.contains(reminderSearchQuery, ignoreCase = true)
+            val matchesFilter = when (reminderFilter) {
+                "Pending" -> !reminder.isCompleted
+                "Completed" -> reminder.isCompleted
+                else -> true
+            }
+            matchesSearch && matchesFilter
+        }
     }
 
     Column(
@@ -1012,8 +1027,41 @@ fun ReminderScreen(
             style = MaterialTheme.typography.titleLarge
         )
 
+        Spacer(modifier = Modifier.height(8.dp))
+
+        OutlinedTextField(
+            value = reminderSearchQuery,
+            onValueChange = { reminderSearchQuery = it },
+            label = { Text("Search reminders") },
+            placeholder = { Text("Search by title...") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("All", "Pending", "Completed").forEach { option ->
+                FilterChip(
+                    selected = reminderFilter == option,
+                    onClick = { reminderFilter = option },
+                    label = { Text(option) }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        if (visibleReminders.isEmpty()) {
+            Text(
+                text = "No reminders found.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
         LazyColumn {
-            items(reminders, key = { it.id }) { reminder ->
+            items(visibleReminders, key = { it.id }) { reminder ->
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1089,6 +1137,7 @@ fun ReminderScreen(
                     }
                 }
             }
+        }
         }
     }
 
