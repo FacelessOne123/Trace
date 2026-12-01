@@ -102,15 +102,27 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
         mutableStateOf(false)
     }
 
-    var selectedItem by remember {
-    mutableStateOf<Item?>(null)
-}
+    var selectedReminder by remember {
+        mutableStateOf<Reminder?>(null)
+    }
 
-    BackHandler(enabled = showAddScreen || selectedItem != null) {
-        if (selectedItem != null) {
-            selectedItem = null
-        } else {
-            showAddScreen = false
+    var selectedItem by remember {
+        mutableStateOf<Item?>(null)
+    }
+
+    BackHandler(
+        enabled = showAddScreen || selectedItem != null || selectedReminder != null
+    ) {
+        when {
+            selectedReminder != null -> {
+                selectedReminder = null
+            }
+            selectedItem != null -> {
+                selectedItem = null
+            }
+            else -> {
+                showAddScreen = false
+            }
         }
     }
 
@@ -128,7 +140,7 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
 
     Scaffold(
         bottomBar = {
-            if (!showAddScreen) {
+            if (!showAddScreen && selectedItem == null && selectedReminder == null) {
                 NavigationBar {
                     listOf("Home", "History", "Reminders", "Settings").forEach { tab ->
                         NavigationBarItem(
@@ -151,7 +163,12 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
             }
         },
         floatingActionButton = {
-            if (!showAddScreen && selectedItem == null && selectedTab == "Home") {
+            if (
+                !showAddScreen &&
+                selectedItem == null &&
+                selectedReminder == null &&
+                selectedTab == "Home"
+            ) {
                 FloatingActionButton(
                     onClick = { showAddScreen = true }
                 ) {
@@ -166,8 +183,16 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            
-if (selectedItem != null) {
+            val reminderToShow = selectedReminder
+            if (reminderToShow != null) {
+                ReminderDetailScreen(
+                    reminder = reminderToShow,
+                    belongings = belongings,
+                    onBack = {
+                        selectedReminder = null
+                    }
+                )
+            } else if (selectedItem != null) {
     AddItemScreen(
         itemToEdit = selectedItem,
         onBack = {
@@ -238,6 +263,9 @@ if (selectedItem != null) {
             onDelete = { reminder ->
                 itemViewModel.deleteReminder(reminder)
                 ReminderScheduler.cancel(context, reminder.id)
+            },
+            onViewReminder = { reminder ->
+                selectedReminder = reminder
             }
         )
         "Settings" -> SettingsScreen("Settings")
@@ -765,7 +793,8 @@ fun ReminderScreen(
     belongings: List<Item>,
     onAddReminder: (Reminder) -> Unit,
     onToggleComplete: (Reminder) -> Unit,
-    onDelete: (Reminder) -> Unit
+    onDelete: (Reminder) -> Unit,
+    onViewReminder: (Reminder) -> Unit
 ) {
     val locale = LocalConfiguration.current.locales[0]
     var title by rememberSaveable { mutableStateOf("") }
@@ -943,6 +972,7 @@ fun ReminderScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 6.dp)
+                        .clickable { onViewReminder(reminder) }
                 ) {
                     Row(
                         modifier = Modifier
@@ -1081,6 +1111,77 @@ fun ReminderScreen(
         }
     )
 }
+}
+
+
+@Composable
+fun ReminderDetailScreen(
+    reminder: Reminder,
+    belongings: List<Item>,
+    onBack: () -> Unit
+) {
+    val linkedItem = belongings.firstOrNull {
+        it.id == reminder.itemId
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp)
+    ) {
+        TextButton(onClick = onBack) {
+            Text("← Back")
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Text(
+            text = "Reminder Details",
+            style = MaterialTheme.typography.headlineMedium
+        )
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        Text(
+            text = reminder.title,
+            style = MaterialTheme.typography.titleLarge
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = "Scheduled: " +
+                java.text.SimpleDateFormat(
+                    "MMM dd, yyyy • hh:mm a",
+                    java.util.Locale.getDefault()
+                ).format(java.util.Date(reminder.reminderTime))
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = if (reminder.isCompleted) {
+                "Status: Completed"
+            } else {
+                "Status: Pending"
+            }
+        )
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        Text(
+            text = "Linked Belonging",
+            style = MaterialTheme.typography.titleMedium
+        )
+
+        if (linkedItem != null) {
+            Text("Name: ${linkedItem.name}")
+            Text("Location: ${linkedItem.location}")
+            Text("Description: ${linkedItem.description}")
+        } else {
+            Text("No belonging linked to this reminder.")
+        }
+    }
 }
 
 @Composable

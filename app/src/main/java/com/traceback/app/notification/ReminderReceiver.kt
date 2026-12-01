@@ -11,7 +11,6 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import android.app.PendingIntent
-import android.content.Intent
 import com.traceback.app.MainActivity
 
 class ReminderReceiver : BroadcastReceiver() {
