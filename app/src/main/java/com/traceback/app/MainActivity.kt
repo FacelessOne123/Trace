@@ -275,18 +275,6 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
                 selectedReminder = reminder
             }
         )
-        if (editingReminder != null) {
-            TextButton(
-        onClick = {
-            title = ""
-            selectedItemId = null
-            editingReminder = null
-        },
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Text("Cancel Editing")
-    }
-}
         "Settings" -> SettingsScreen("Settings")
 }
 
@@ -997,15 +985,28 @@ fun ReminderScreen(
             modifier = Modifier.fillMaxWidth(),
             enabled = title.isNotBlank()
         ) {
-            Text("Save Reminder")
+            Text(if (editingReminder != null) "Update Reminder" else "Save Reminder")
+        }
+
+        if (editingReminder != null) {
+            TextButton(
+                onClick = {
+                    title = ""
+                    selectedItemId = null
+                    editingReminder = null
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Cancel Editing")
+            }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
         Text(
-        if (editingReminder != null) "Update Reminder"
-        else "Save Reminder"
-)       
+            text = "Saved Reminders",
+            style = MaterialTheme.typography.titleLarge
+        )
 
         LazyColumn {
             items(reminders, key = { it.id }) { reminder ->
