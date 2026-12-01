@@ -862,6 +862,10 @@ fun ReminderScreen(
     !it.isCompleted && it.reminderTime < currentTime
 }
 
+    val totalReminders = reminders.size
+    val pendingReminders = reminders.count { !it.isCompleted }
+    val completedReminders = reminders.count { it.isCompleted }
+
     val timeState = rememberTimePickerState(
         initialHour = initialHour,
         initialMinute = initialMinute
@@ -944,32 +948,32 @@ fun ReminderScreen(
     modifier = Modifier.fillMaxWidth()
 ) {
     item {
-        ReminderSummaryCard(
-            title = "Total",
+        SummaryCard(
+            label = "Total",
             count = totalReminders,
             modifier = Modifier.width(110.dp)
         )
     }
 
     item {
-        ReminderSummaryCard(
-            title = "Pending",
+        SummaryCard(
+            label = "Pending",
             count = pendingReminders,
             modifier = Modifier.width(110.dp)
         )
     }
 
     item {
-        ReminderSummaryCard(
-            title = "Completed",
+        SummaryCard(
+            label = "Completed",
             count = completedReminders,
             modifier = Modifier.width(110.dp)
         )
     }
 
     item {
-        ReminderSummaryCard(
-            title = "Overdue",
+        SummaryCard(
+            label = "Overdue",
             count = overdueReminders,
             modifier = Modifier.width(110.dp)
         )
