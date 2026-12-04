@@ -4,7 +4,6 @@ package com.traceback.app.notifications
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import androidx.core.app.NotificationManagerCompat
 import com.traceback.app.data.database.DatabaseProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,8 +34,6 @@ class ReminderActionReceiver : BroadcastReceiver() {
                         reminder.copy(isCompleted = true)
                     )
                     ReminderScheduler.cancel(appContext, reminderId)
-                    NotificationManagerCompat.from(appContext)
-                        .cancel(reminderId)
                 }
             } finally {
                 pendingResult.finish()

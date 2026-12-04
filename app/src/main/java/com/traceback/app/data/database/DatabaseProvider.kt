@@ -45,6 +45,23 @@ object DatabaseProvider {
         }
     }
 
+    private val MIGRATION_3_4 = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `notification_history` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `reminderId` INTEGER NOT NULL,
+                    `reminderTitle` TEXT NOT NULL,
+                    `type` TEXT NOT NULL,
+                    `scheduledFor` INTEGER NOT NULL,
+                    `triggeredAt` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+        }
+    }
+
     fun getDatabase(context: Context): TraceBackDatabase {
         return INSTANCE ?: synchronized(this) {
             val instance = Room.databaseBuilder(
@@ -52,7 +69,7 @@ object DatabaseProvider {
                 TraceBackDatabase::class.java,
                 "traceback_database"
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
 
             INSTANCE = instance

@@ -31,6 +31,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.traceback.app.data.database.DatabaseProvider
 import com.traceback.app.data.entity.Item
+import com.traceback.app.data.entity.ItemHistory
+import com.traceback.app.data.entity.NotificationHistory
 import com.traceback.app.data.repository.ItemRepository
 import com.traceback.app.update.AppUpdater
 import com.traceback.app.viewmodel.ItemViewModel
@@ -56,6 +58,7 @@ import java.util.Calendar
 import java.util.TimeZone
 import com.traceback.app.notifications.NotificationHelper
 import com.traceback.app.notifications.NotificationSettings
+import com.traceback.app.notifications.ReminderAlertType
 import com.traceback.app.notifications.ReminderNotificationSettings
 import com.traceback.app.notifications.ReminderScheduler
 import android.Manifest
@@ -79,7 +82,8 @@ class MainActivity : ComponentActivity() {
         val repository = ItemRepository(
         database.itemDao(),
         database.itemHistoryDao(),
-        database.reminderDao()
+        database.reminderDao(),
+        database.notificationHistoryDao()
 )
         val factory = ItemViewModelFactory(repository)
 
@@ -144,6 +148,10 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
     )
 
     val history by itemViewModel.allHistory.collectAsState(
+    initial = emptyList()
+)
+
+    val notificationHistory by itemViewModel.allNotificationHistory.collectAsState(
     initial = emptyList()
 )
 
@@ -258,7 +266,13 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
                 itemViewModel.deleteItem(item)
             }
         )
-        "History" -> HistoryScreen(history)
+        "History" -> HistoryScreen(
+            history = history,
+            notificationHistory = notificationHistory,
+            onClearNotificationHistory = {
+                itemViewModel.clearNotificationHistory()
+            }
+        )
         
         "Reminders" -> ReminderScreen(
             reminders = reminders,
@@ -575,8 +589,13 @@ var description by rememberSaveable(itemToEdit?.id) {
 
 
 @Composable
-fun HistoryScreen(history: List<com.traceback.app.data.entity.ItemHistory>) {
+fun HistoryScreen(
+    history: List<ItemHistory>,
+    notificationHistory: List<NotificationHistory>,
+    onClearNotificationHistory: () -> Unit
+) {
     val locale = LocalConfiguration.current.locales[0]
+    var activeHistoryTab by rememberSaveable { mutableStateOf("Items") }
 
     Column(
         modifier = Modifier
@@ -585,69 +604,166 @@ fun HistoryScreen(history: List<com.traceback.app.data.entity.ItemHistory>) {
     ) {
 
         Text(
-            text = "Item History",
+            text = "History",
             style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.Bold
         )
 
         Text(
-            text = "Track where your belongings were previously kept.",
+            text = "Location changes and reminder notification activity.",
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
-        if (history.isEmpty()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = activeHistoryTab == "Items",
+                onClick = { activeHistoryTab = "Items" },
+                label = { Text("Items") }
+            )
+            FilterChip(
+                selected = activeHistoryTab == "Notifications",
+                onClick = { activeHistoryTab = "Notifications" },
+                label = { Text("Notifications") }
+            )
+        }
 
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("No location changes recorded yet.")
-            }
+        Spacer(modifier = Modifier.height(16.dp))
 
-        } else {
-
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-
-                items(history) { record ->
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant
-                        )
-                    ) {
-
-                        Column(
-                            modifier = Modifier.padding(16.dp)
+        if (activeHistoryTab == "Items") {
+            if (history.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("No location changes recorded yet.")
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(history) { record ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                            )
                         ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp)
+                            ) {
 
-                            Text(
-                                text = record.itemName,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
+                                Text(
+                                    text = record.itemName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
 
-                            Spacer(modifier = Modifier.height(8.dp))
+                                Spacer(modifier = Modifier.height(8.dp))
 
-                            Text("Previous: ${record.oldLocation}")
+                                Text("Previous: ${record.oldLocation}")
 
-                            Text("New location: ${record.newLocation}")
+                                Text("New location: ${record.newLocation}")
 
-                            Spacer(modifier = Modifier.height(8.dp))
+                                Spacer(modifier = Modifier.height(8.dp))
 
-                            Text(
-                                text = SimpleDateFormat(
-                                    "MMM dd, yyyy • hh:mm a",
-                                    locale
-                                ).format(Date(record.changedAt)),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                                Text(
+                                    text = SimpleDateFormat(
+                                        "MMM dd, yyyy • hh:mm a",
+                                        locale
+                                    ).format(Date(record.changedAt)),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            if (notificationHistory.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("No reminder notifications triggered yet.")
+                }
+            } else {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = onClearNotificationHistory) {
+                            Text("Clear history")
+                        }
+                    }
+
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(notificationHistory) { entry ->
+                            val type = ReminderAlertType.from(entry.type)
+                            val isOverdue = type == ReminderAlertType.OVERDUE
+
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                                )
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = type.displayLabel,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = if (isOverdue) {
+                                                MaterialTheme.colorScheme.error
+                                            } else {
+                                                MaterialTheme.colorScheme.primary
+                                            }
+                                        )
+
+                                        Text(
+                                            text = SimpleDateFormat(
+                                                "MMM dd, yyyy • hh:mm a",
+                                                locale
+                                            ).format(Date(entry.triggeredAt)),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.height(8.dp))
+
+                                    Text(
+                                        text = entry.reminderTitle,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+
+                                    Spacer(modifier = Modifier.height(8.dp))
+
+                                    Text(
+                                        text = "Scheduled: " + SimpleDateFormat(
+                                            "MMM dd, yyyy • hh:mm a",
+                                            locale
+                                        ).format(Date(entry.scheduledFor)),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -768,6 +884,7 @@ fun SettingsScreen(title: String) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(20.dp)
     ) {
 
@@ -954,6 +1071,94 @@ fun SettingsScreen(title: String) {
                             },
                             label = { Text(option) }
                         )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                HorizontalDivider()
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Upcoming alerts")
+                        Text(
+                            text = "Notify before a reminder is due",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = notificationSettings.upcomingEnabled,
+                        onCheckedChange = { checked ->
+                            applyNotificationSettings(
+                                notificationSettings.copy(upcomingEnabled = checked)
+                            )
+                        }
+                    )
+                }
+
+                if (notificationSettings.upcomingEnabled) {
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ReminderNotificationSettings.UPCOMING_LEAD_OPTIONS.forEach { option ->
+                            FilterChip(
+                                selected = notificationSettings.upcomingLeadMinutes == option,
+                                onClick = {
+                                    applyNotificationSettings(
+                                        notificationSettings.copy(upcomingLeadMinutes = option)
+                                    )
+                                },
+                                label = { Text("$option min") }
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Overdue alerts")
+                        Text(
+                            text = "Notify when an incomplete reminder is overdue",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = notificationSettings.overdueEnabled,
+                        onCheckedChange = { checked ->
+                            applyNotificationSettings(
+                                notificationSettings.copy(overdueEnabled = checked)
+                            )
+                        }
+                    )
+                }
+
+                if (notificationSettings.overdueEnabled) {
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ReminderNotificationSettings.OVERDUE_DELAY_OPTIONS.forEach { option ->
+                            FilterChip(
+                                selected = notificationSettings.overdueDelayMinutes == option,
+                                onClick = {
+                                    applyNotificationSettings(
+                                        notificationSettings.copy(overdueDelayMinutes = option)
+                                    )
+                                },
+                                label = { Text("$option min") }
+                            )
+                        }
                     }
                 }
             }

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.traceback.app.data.entity.Item
 import com.traceback.app.data.entity.ItemHistory
+import com.traceback.app.data.entity.NotificationHistory
 import com.traceback.app.data.entity.Reminder
 import com.traceback.app.data.repository.ItemRepository
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +22,9 @@ class ItemViewModel(
 
     val allReminders: Flow<List<Reminder>> =
         repository.allReminders
+
+    val allNotificationHistory: Flow<List<NotificationHistory>> =
+        repository.allNotificationHistory
 
     fun insertItem(item: Item) {
         viewModelScope.launch {
@@ -60,6 +64,12 @@ class ItemViewModel(
     fun deleteReminder(reminder: Reminder) {
         viewModelScope.launch {
             repository.deleteReminder(reminder)
+        }
+    }
+
+    fun clearNotificationHistory() {
+        viewModelScope.launch {
+            repository.clearNotificationHistory()
         }
     }
 }
