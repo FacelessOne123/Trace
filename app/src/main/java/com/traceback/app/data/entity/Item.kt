@@ -21,5 +21,7 @@ data class Item(
 
     val createdAt: Long = System.currentTimeMillis(),
 
-    val updatedAt: Long = 0L
+    val updatedAt: Long = 0L,
+
+    val imagePath: String? = null
 )

@@ -3,6 +3,8 @@ package com.traceback.app.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import android.net.Uri
+import com.traceback.app.data.image.ImageStorage
 import com.traceback.app.data.entity.Item
 import com.traceback.app.data.entity.Category
 import com.traceback.app.data.entity.ItemHistory
@@ -13,7 +15,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 class ItemViewModel(
-    private val repository: ItemRepository
+    private val repository: ItemRepository,
+    private val imageStorage: ImageStorage
 ) : ViewModel() {
 
     val allItems: Flow<List<Item>> = repository.allItems
@@ -43,7 +46,39 @@ class ItemViewModel(
 
     fun deleteItem(item: Item) {
         viewModelScope.launch {
+            imageStorage.delete(item.imagePath)
             repository.deleteItem(item)
+        }
+    }
+
+    fun saveItem(
+        item: Item,
+        pendingImage: Uri?,
+        removeImage: Boolean,
+        isNew: Boolean,
+        onSaved: () -> Unit
+    ) {
+        viewModelScope.launch {
+            val oldPath = item.imagePath
+            val newPath = when {
+                pendingImage != null -> runCatching {
+                    imageStorage.save(pendingImage)
+                }.getOrElse { oldPath }
+                removeImage -> null
+                else -> oldPath
+            }
+
+            val finalItem = item.copy(imagePath = newPath)
+            if (isNew) {
+                repository.insertItem(finalItem)
+            } else {
+                repository.updateItem(finalItem)
+            }
+
+            if (oldPath != null && oldPath != newPath) {
+                imageStorage.delete(oldPath)
+            }
+            onSaved()
         }
     }
 

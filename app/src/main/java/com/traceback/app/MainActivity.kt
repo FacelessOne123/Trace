@@ -39,6 +39,7 @@ import com.traceback.app.data.entity.NotificationHistory
 import com.traceback.app.data.repository.ItemRepository
 import com.traceback.app.data.backup.ExportManager
 import com.traceback.app.data.backup.ImportManager
+import com.traceback.app.data.image.ImageStorage
 import com.traceback.app.update.AppUpdater
 import com.traceback.app.viewmodel.ItemViewModel
 import com.traceback.app.viewmodel.ItemViewModelFactory
@@ -48,6 +49,10 @@ import com.traceback.app.ui.CategoryIcons
 import com.traceback.app.ui.ItemQuery
 import com.traceback.app.ui.ItemSort
 import com.traceback.app.ui.ItemWithCategory
+import com.traceback.app.ui.ImagePreview
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
 import kotlinx.coroutines.Dispatchers
@@ -98,7 +103,7 @@ class MainActivity : ComponentActivity() {
         database.notificationHistoryDao(),
         database.categoryDao()
 )
-        val factory = ItemViewModelFactory(repository)
+        val factory = ItemViewModelFactory(repository, ImageStorage(applicationContext))
 
         val itemViewModel = ViewModelProvider(
             this,
@@ -117,6 +122,8 @@ class MainActivity : ComponentActivity() {
 fun TraceBackApp(itemViewModel: ItemViewModel) {
 
     val context = LocalContext.current
+
+    val imageStorage = remember { ImageStorage(context) }
 
     val notificationPermissionLauncher =
     rememberLauncherForActivityResult(
@@ -262,15 +269,22 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
     AddItemScreen(
         itemToEdit = selectedItem,
         categories = categories,
+        imageStorage = imageStorage,
         onCreateCategory = { name, icon ->
             itemViewModel.insertCategory(Category(name = name, icon = icon))
         },
         onBack = {
             selectedItem = null
         },
-        onSave = { item ->
-            itemViewModel.updateItem(item)
-            selectedItem = null
+        onSave = { item, pendingImage, removeImage ->
+            itemViewModel.saveItem(
+                item = item,
+                pendingImage = pendingImage,
+                removeImage = removeImage,
+                isNew = false
+            ) {
+                selectedItem = null
+            }
         }
     )
 } else if (showCategories) {
@@ -290,16 +304,23 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
 } else if (showAddScreen) {
     AddItemScreen(
         categories = categories,
+        imageStorage = imageStorage,
         onCreateCategory = { name, icon ->
             itemViewModel.insertCategory(Category(name = name, icon = icon))
         },
         onBack = {
             showAddScreen = false
         },
-        onSave = { item ->
-            itemViewModel.insertItem(item)
-            showAddScreen = false
-            selectedTab = "Home"
+        onSave = { item, pendingImage, removeImage ->
+            itemViewModel.saveItem(
+                item = item,
+                pendingImage = pendingImage,
+                removeImage = removeImage,
+                isNew = true
+            ) {
+                showAddScreen = false
+                selectedTab = "Home"
+            }
         }
     )
 } else {
@@ -307,6 +328,7 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
         "Home" -> HomeScreen(
             belongings = belongings,
             categories = categories,
+            imageStorage = imageStorage,
             onEdit = { item ->
                 selectedItem = item
             },
@@ -385,6 +407,7 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
 fun HomeScreen(
     belongings: List<Item>,
     categories: List<Category>,
+    imageStorage: ImageStorage,
     onEdit: (Item) -> Unit,
     onDelete: (Item) -> Unit
 ) {
@@ -537,6 +560,7 @@ fun HomeScreen(
                         ItemCard(
                             item = entry.item,
                             category = entry.category,
+                            imageStorage = imageStorage,
                             onEdit = { onEdit(entry.item) },
                             onDelete = { itemToDelete = entry.item }
                         )
@@ -592,9 +616,16 @@ fun HomeScreen(
 fun ItemCard(
     item: Item,
     category: Category? = null,
+    imageStorage: ImageStorage? = null,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val imageBitmap = remember(item.imagePath, imageStorage) {
+        item.imagePath
+            ?.let { path -> imageStorage?.file(path) }
+            ?.let { ImagePreview.loadFile(it) }
+    }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -605,6 +636,19 @@ fun ItemCard(
         Column(
             modifier = Modifier.padding(16.dp)
         ) {
+            if (imageBitmap != null) {
+                Image(
+                    bitmap = imageBitmap,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(160.dp)
+                        .clip(RoundedCornerShape(12.dp)),
+                    contentScale = ContentScale.Crop
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = CategoryIcons.icon(category?.icon ?: "label"),
@@ -654,9 +698,10 @@ fun ItemCard(
 fun AddItemScreen(
     itemToEdit: Item? = null,
     categories: List<Category> = emptyList(),
+    imageStorage: ImageStorage,
     onCreateCategory: (String, String) -> Unit = { _, _ -> },
     onBack: () -> Unit,
-    onSave: (Item) -> Unit
+    onSave: (Item, Uri?, Boolean) -> Unit
 ){ 
 
     var name by rememberSaveable(itemToEdit?.id) {
@@ -677,6 +722,30 @@ var selectedCategoryId by rememberSaveable(itemToEdit?.id) {
 
 var showCategoryPicker by remember { mutableStateOf(false) }
 var showNewCategory by remember { mutableStateOf(false) }
+
+val context = LocalContext.current
+var pendingImageUri by remember { mutableStateOf<Uri?>(null) }
+var removeImage by remember { mutableStateOf(false) }
+val existingImagePath = itemToEdit?.imagePath
+
+val imagePicker = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.PickVisualMedia()
+) { uri ->
+    if (uri != null) {
+        pendingImageUri = uri
+        removeImage = false
+    }
+}
+
+val previewBitmap = remember(pendingImageUri, existingImagePath, removeImage) {
+    when {
+        pendingImageUri != null ->
+            ImagePreview.loadUri(context, pendingImageUri!!)
+        !removeImage && existingImagePath != null ->
+            ImagePreview.loadFile(imageStorage.file(existingImagePath))
+        else -> null
+    }
+}
 
 val selectedCategory = categories.firstOrNull { it.id == selectedCategoryId }
 
@@ -730,6 +799,53 @@ val selectedCategory = categories.firstOrNull { it.id == selectedCategoryId }
         Spacer(modifier = Modifier.height(16.dp))
 
         Text(
+            text = "Photo",
+            style = MaterialTheme.typography.titleSmall
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        if (previewBitmap != null) {
+            Image(
+                bitmap = previewBitmap,
+                contentDescription = null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(180.dp)
+                    .clip(RoundedCornerShape(12.dp)),
+                contentScale = ContentScale.Crop
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = {
+                    imagePicker.launch(
+                        PickVisualMediaRequest(
+                            ActivityResultContracts.PickVisualMedia.ImageOnly
+                        )
+                    )
+                }
+            ) {
+                Text(if (previewBitmap == null) "Add photo" else "Change photo")
+            }
+
+            if (previewBitmap != null) {
+                TextButton(
+                    onClick = {
+                        pendingImageUri = null
+                        removeImage = existingImagePath != null
+                    }
+                ) {
+                    Text("Remove")
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Text(
             text = "Category",
             style = MaterialTheme.typography.titleSmall
         )
@@ -760,8 +876,11 @@ val selectedCategory = categories.firstOrNull { it.id == selectedCategoryId }
             description = description.trim(),
             categoryId = selectedCategoryId,
             createdAt = itemToEdit?.createdAt ?: System.currentTimeMillis(),
-            updatedAt = itemToEdit?.updatedAt ?: 0L
-)
+            updatedAt = itemToEdit?.updatedAt ?: 0L,
+            imagePath = existingImagePath
+),
+                    pendingImageUri,
+                    removeImage
                 )
             },
             modifier = Modifier.fillMaxWidth(),

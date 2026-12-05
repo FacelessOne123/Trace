@@ -88,6 +88,12 @@ object DatabaseProvider {
         }
     }
 
+    private val MIGRATION_5_6 = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `items` ADD COLUMN `imagePath` TEXT")
+        }
+    }
+
     private fun seedDefaultCategories(db: SupportSQLiteDatabase) {
         val now = System.currentTimeMillis()
         val defaults = listOf(
@@ -119,7 +125,7 @@ object DatabaseProvider {
                 TraceBackDatabase::class.java,
                 "traceback_database"
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .addCallback(seedCallback)
                 .build()
 

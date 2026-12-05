@@ -21,7 +21,7 @@ import com.traceback.app.data.entity.Reminder
         NotificationHistory::class,
         Category::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class TraceBackDatabase : RoomDatabase() {
