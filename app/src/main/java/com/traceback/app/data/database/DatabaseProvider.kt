@@ -3,6 +3,7 @@ package com.traceback.app.data.database
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
@@ -62,6 +63,55 @@ object DatabaseProvider {
         }
     }
 
+    private val MIGRATION_4_5 = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `categories` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `name` TEXT NOT NULL,
+                    `icon` TEXT NOT NULL,
+                    `createdAt` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_categories_name` " +
+                    "ON `categories` (`name`)"
+            )
+            db.execSQL("ALTER TABLE `items` ADD COLUMN `categoryId` INTEGER")
+            db.execSQL(
+                "ALTER TABLE `items` ADD COLUMN `updatedAt` INTEGER NOT NULL DEFAULT 0"
+            )
+            db.execSQL("UPDATE `items` SET `updatedAt` = `createdAt`")
+            seedDefaultCategories(db)
+        }
+    }
+
+    private fun seedDefaultCategories(db: SupportSQLiteDatabase) {
+        val now = System.currentTimeMillis()
+        val defaults = listOf(
+            "Documents" to "document",
+            "Electronics" to "devices",
+            "Keys" to "key",
+            "Other" to "label"
+        )
+        defaults.forEach { (name, icon) ->
+            db.execSQL(
+                "INSERT OR IGNORE INTO `categories` (`name`, `icon`, `createdAt`) " +
+                    "VALUES (?, ?, ?)",
+                arrayOf<Any>(name, icon, now)
+            )
+        }
+    }
+
+    private val seedCallback = object : RoomDatabase.Callback() {
+        override fun onCreate(db: SupportSQLiteDatabase) {
+            super.onCreate(db)
+            seedDefaultCategories(db)
+        }
+    }
+
     fun getDatabase(context: Context): TraceBackDatabase {
         return INSTANCE ?: synchronized(this) {
             val instance = Room.databaseBuilder(
@@ -69,7 +119,8 @@ object DatabaseProvider {
                 TraceBackDatabase::class.java,
                 "traceback_database"
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addCallback(seedCallback)
                 .build()
 
             INSTANCE = instance

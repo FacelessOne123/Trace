@@ -1,4 +1,3 @@
-
 package com.traceback.app.data.entity
 
 import androidx.room.Entity
@@ -18,5 +17,9 @@ data class Item(
 
     val description: String,
 
-    val createdAt: Long = System.currentTimeMillis()
+    val categoryId: Int? = null,
+
+    val createdAt: Long = System.currentTimeMillis(),
+
+    val updatedAt: Long = 0L
 )

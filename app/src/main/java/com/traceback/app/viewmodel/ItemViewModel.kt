@@ -4,6 +4,7 @@ package com.traceback.app.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.traceback.app.data.entity.Item
+import com.traceback.app.data.entity.Category
 import com.traceback.app.data.entity.ItemHistory
 import com.traceback.app.data.entity.NotificationHistory
 import com.traceback.app.data.entity.Reminder
@@ -26,6 +27,8 @@ class ItemViewModel(
     val allNotificationHistory: Flow<List<NotificationHistory>> =
         repository.allNotificationHistory
 
+    val allCategories: Flow<List<Category>> = repository.allCategories
+
     fun insertItem(item: Item) {
         viewModelScope.launch {
             repository.insertItem(item)
@@ -41,6 +44,24 @@ class ItemViewModel(
     fun deleteItem(item: Item) {
         viewModelScope.launch {
             repository.deleteItem(item)
+        }
+    }
+
+    fun insertCategory(category: Category) {
+        viewModelScope.launch {
+            runCatching { repository.insertCategory(category) }
+        }
+    }
+
+    fun updateCategory(category: Category) {
+        viewModelScope.launch {
+            runCatching { repository.updateCategory(category) }
+        }
+    }
+
+    fun deleteCategory(category: Category) {
+        viewModelScope.launch {
+            repository.deleteCategory(category)
         }
     }
 

@@ -21,6 +21,7 @@ class ImportManager(
         val itemHistory: Int,
         val reminders: Int,
         val notifications: Int,
+        val categories: Int,
         val warnings: List<String>,
         val durationMs: Long
     )
@@ -69,12 +70,15 @@ class ImportManager(
             val historyDao = database.itemHistoryDao()
             val reminderDao = database.reminderDao()
             val notificationDao = database.notificationHistoryDao()
+            val categoryDao = database.categoryDao()
 
             itemDao.clearItems()
             historyDao.clearHistory()
             reminderDao.clearReminders()
             notificationDao.clearHistory()
+            categoryDao.clearCategories()
 
+            categoryDao.insertCategories(backup.categories)
             itemDao.insertItems(backup.items)
             historyDao.insertHistoryList(backup.itemHistory)
             reminderDao.insertReminders(backup.reminders)
@@ -86,6 +90,7 @@ class ImportManager(
             itemHistory = backup.itemHistory.size,
             reminders = backup.reminders.size,
             notifications = backup.notificationHistory.size,
+            categories = backup.categories.size,
             warnings = validated.warnings,
             durationMs = System.currentTimeMillis() - startedAt
         )

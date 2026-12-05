@@ -1,6 +1,7 @@
 package com.traceback.app.data.backup
 
 import com.traceback.app.data.entity.Item
+import com.traceback.app.data.entity.Category
 import com.traceback.app.data.entity.Reminder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -46,7 +47,7 @@ class BackupValidatorTest {
 
     @Test
     fun unsupportedVersionIsInvalid() {
-        val result = BackupValidator.validate(sampleBackup().copy(schemaVersion = 2).toJson())
+        val result = BackupValidator.validate(sampleBackup().copy(schemaVersion = 3).toJson())
         assertTrue(result is BackupValidator.Result.Invalid)
     }
 
@@ -81,6 +82,55 @@ class BackupValidatorTest {
         assertTrue(
             (result as BackupValidator.Result.Valid).warnings.any {
                 it.contains("missing item")
+            }
+        )
+    }
+
+    @Test
+    fun categoriesRoundTripAndValidate() {
+        val backup = sampleBackup().copy(
+            schemaVersion = 2,
+            categories = listOf(Category(id = 1, name = "Keys", icon = "key")),
+            items = listOf(
+                Item(
+                    id = 1,
+                    name = "Keys",
+                    location = "Desk",
+                    description = "",
+                    categoryId = 1
+                )
+            )
+        )
+
+        val result = BackupValidator.validate(backup.toJson())
+        assertTrue(result is BackupValidator.Result.Valid)
+        assertEquals(
+            1,
+            (result as BackupValidator.Result.Valid).backup.categories.size
+        )
+    }
+
+    @Test
+    fun danglingCategoryReferenceProducesWarning() {
+        val backup = sampleBackup().copy(
+            schemaVersion = 2,
+            categories = emptyList(),
+            items = listOf(
+                Item(
+                    id = 1,
+                    name = "Keys",
+                    location = "Desk",
+                    description = "",
+                    categoryId = 99
+                )
+            )
+        )
+
+        val result = BackupValidator.validate(backup.toJson())
+        assertTrue(result is BackupValidator.Result.Valid)
+        assertTrue(
+            (result as BackupValidator.Result.Valid).warnings.any {
+                it.contains("missing category")
             }
         )
     }

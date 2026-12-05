@@ -28,7 +28,8 @@ class ExportManager(
         items = repository.allItems.first(),
         itemHistory = repository.allHistory.first(),
         reminders = repository.allReminders.first(),
-        notificationHistory = repository.allNotificationHistory.first()
+        notificationHistory = repository.allNotificationHistory.first(),
+        categories = repository.allCategories.first()
     )
 
     /**

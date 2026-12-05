@@ -60,6 +60,10 @@ object BackupValidator {
             return Result.Invalid(listOf("This file is not a valid TraceBack backup."))
         }
 
+        if (parsed.schemaVersion >= 2 && "categories" !in root) {
+            return Result.Invalid(listOf("Missing required fields: categories."))
+        }
+
         val errors = mutableListOf<String>()
         val warnings = mutableListOf<String>()
 
@@ -92,6 +96,19 @@ object BackupValidator {
             if (entry.type.isBlank()) errors += "A notification is missing its type."
         }
 
+        parsed.categories.forEach { category ->
+            if (category.id < 0) errors += "A category has an invalid id."
+            if (category.name.isBlank()) errors += "A category is missing its name."
+            if (category.icon.isBlank()) errors += "A category is missing its icon."
+        }
+
+        val categoryIds = parsed.categories.map { it.id }.toSet()
+        parsed.items
+            .filter { it.categoryId != null && it.categoryId !in categoryIds }
+            .forEach {
+                warnings += "Item \"${it.name}\" references a missing category."
+            }
+
         val itemIds = parsed.items.map { it.id }.toSet()
         parsed.reminders
             .filter { it.itemId != null && it.itemId !in itemIds }
@@ -110,6 +127,7 @@ object BackupValidator {
         val dedupedHistory = dedupe(parsed.itemHistory) { it.id }
         val dedupedReminders = dedupe(parsed.reminders) { it.id }
         val dedupedNotifications = dedupe(parsed.notificationHistory) { it.id }
+        val dedupedCategories = dedupe(parsed.categories) { it.id }
 
         addDuplicateWarning(warnings, "item", parsed.items.size, dedupedItems.size)
         addDuplicateWarning(warnings, "history entry", parsed.itemHistory.size, dedupedHistory.size)
@@ -119,6 +137,12 @@ object BackupValidator {
             "notification",
             parsed.notificationHistory.size,
             dedupedNotifications.size
+        )
+        addDuplicateWarning(
+            warnings,
+            "category",
+            parsed.categories.size,
+            dedupedCategories.size
         )
 
         if (errors.isNotEmpty()) {
@@ -130,7 +154,8 @@ object BackupValidator {
                 items = dedupedItems,
                 itemHistory = dedupedHistory,
                 reminders = dedupedReminders,
-                notificationHistory = dedupedNotifications
+                notificationHistory = dedupedNotifications,
+                categories = dedupedCategories
             ),
             warnings = warnings
         )

@@ -1,10 +1,11 @@
-
 package com.traceback.app.data.repository
 
+import com.traceback.app.data.dao.CategoryDao
 import com.traceback.app.data.dao.ItemDao
 import com.traceback.app.data.dao.ItemHistoryDao
 import com.traceback.app.data.dao.NotificationHistoryDao
 import com.traceback.app.data.dao.ReminderDao
+import com.traceback.app.data.entity.Category
 import com.traceback.app.data.entity.Item
 import com.traceback.app.data.entity.ItemHistory
 import com.traceback.app.data.entity.NotificationHistory
@@ -15,7 +16,8 @@ class ItemRepository(
     private val itemDao: ItemDao,
     private val historyDao: ItemHistoryDao,
     private val reminderDao: ReminderDao,
-    private val notificationHistoryDao: NotificationHistoryDao
+    private val notificationHistoryDao: NotificationHistoryDao,
+    private val categoryDao: CategoryDao
 ) {
 
     val allItems: Flow<List<Item>> = itemDao.getAllItems()
@@ -29,8 +31,15 @@ class ItemRepository(
     val allNotificationHistory: Flow<List<NotificationHistory>> =
         notificationHistoryDao.getAllHistory()
 
+    val allCategories: Flow<List<Category>> =
+        categoryDao.getAllCategories()
+
     suspend fun insertItem(item: Item) {
-        itemDao.insertItem(item)
+        itemDao.insertItem(
+            item.copy(
+                updatedAt = if (item.updatedAt > 0) item.updatedAt else item.createdAt
+            )
+        )
     }
 
     suspend fun updateItem(item: Item) {
@@ -47,11 +56,23 @@ class ItemRepository(
             )
         }
 
-        itemDao.updateItem(item)
+        itemDao.updateItem(item.copy(updatedAt = System.currentTimeMillis()))
     }
 
     suspend fun deleteItem(item: Item) {
         itemDao.deleteItem(item)
+    }
+
+    suspend fun insertCategory(category: Category): Long =
+        categoryDao.insertCategory(category)
+
+    suspend fun updateCategory(category: Category) {
+        categoryDao.updateCategory(category)
+    }
+
+    suspend fun deleteCategory(category: Category) {
+        itemDao.clearCategory(category.id)
+        categoryDao.deleteCategory(category)
     }
 
     suspend fun insertReminder(reminder: Reminder): Long {

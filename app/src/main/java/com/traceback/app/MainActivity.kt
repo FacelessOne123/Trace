@@ -33,6 +33,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.traceback.app.data.database.DatabaseProvider
 import com.traceback.app.data.entity.Item
+import com.traceback.app.data.entity.Category
 import com.traceback.app.data.entity.ItemHistory
 import com.traceback.app.data.entity.NotificationHistory
 import com.traceback.app.data.repository.ItemRepository
@@ -42,6 +43,13 @@ import com.traceback.app.update.AppUpdater
 import com.traceback.app.viewmodel.ItemViewModel
 import com.traceback.app.viewmodel.ItemViewModelFactory
 import com.traceback.app.ui.theme.TraceBackTheme
+import com.traceback.app.ui.CategoryFilter
+import com.traceback.app.ui.CategoryIcons
+import com.traceback.app.ui.ItemQuery
+import com.traceback.app.ui.ItemSort
+import com.traceback.app.ui.ItemWithCategory
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -87,7 +95,8 @@ class MainActivity : ComponentActivity() {
         database.itemDao(),
         database.itemHistoryDao(),
         database.reminderDao(),
-        database.notificationHistoryDao()
+        database.notificationHistoryDao(),
+        database.categoryDao()
 )
         val factory = ItemViewModelFactory(repository)
 
@@ -123,6 +132,10 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
         mutableStateOf(false)
     }
 
+    var showCategories by rememberSaveable {
+        mutableStateOf(false)
+    }
+
     var selectedReminder by remember {
         mutableStateOf<Reminder?>(null)
     }
@@ -132,7 +145,7 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
     }
 
     BackHandler(
-        enabled = showAddScreen || selectedItem != null || selectedReminder != null
+        enabled = showAddScreen || showCategories || selectedItem != null || selectedReminder != null
     ) {
         when {
             selectedReminder != null -> {
@@ -141,6 +154,9 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
             selectedItem != null -> {
                 selectedItem = null
             }
+            showCategories -> {
+                showCategories = false
+            }
             else -> {
                 showAddScreen = false
             }
@@ -148,6 +164,10 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
     }
 
     val belongings by itemViewModel.allItems.collectAsState(
+        initial = emptyList()
+    )
+
+    val categories by itemViewModel.allCategories.collectAsState(
         initial = emptyList()
     )
 
@@ -171,7 +191,7 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
 
     Scaffold(
         bottomBar = {
-            if (!showAddScreen && selectedItem == null && selectedReminder == null) {
+            if (!showAddScreen && !showCategories && selectedItem == null && selectedReminder == null) {
                 NavigationBar {
                     listOf("Home", "History", "Reminders", "Settings").forEach { tab ->
                         NavigationBarItem(
@@ -210,6 +230,7 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
         floatingActionButton = {
             if (
                 !showAddScreen &&
+                !showCategories &&
                 selectedItem == null &&
                 selectedReminder == null &&
                 selectedTab == "Home"
@@ -240,6 +261,10 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
             } else if (selectedItem != null) {
     AddItemScreen(
         itemToEdit = selectedItem,
+        categories = categories,
+        onCreateCategory = { name, icon ->
+            itemViewModel.insertCategory(Category(name = name, icon = icon))
+        },
         onBack = {
             selectedItem = null
         },
@@ -248,8 +273,26 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
             selectedItem = null
         }
     )
+} else if (showCategories) {
+    CategoryScreen(
+        categories = categories,
+        onBack = { showCategories = false },
+        onAdd = { name, icon ->
+            itemViewModel.insertCategory(Category(name = name, icon = icon))
+        },
+        onUpdate = { category ->
+            itemViewModel.updateCategory(category)
+        },
+        onDelete = { category ->
+            itemViewModel.deleteCategory(category)
+        }
+    )
 } else if (showAddScreen) {
     AddItemScreen(
+        categories = categories,
+        onCreateCategory = { name, icon ->
+            itemViewModel.insertCategory(Category(name = name, icon = icon))
+        },
         onBack = {
             showAddScreen = false
         },
@@ -263,6 +306,7 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
     when (selectedTab) {
         "Home" -> HomeScreen(
             belongings = belongings,
+            categories = categories,
             onEdit = { item ->
                 selectedItem = item
             },
@@ -326,7 +370,10 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
                 selectedReminder = reminder
             }
         )
-        "Settings" -> SettingsScreen("Settings")
+        "Settings" -> SettingsScreen(
+            title = "Settings",
+            onManageCategories = { showCategories = true }
+        )
 }
 
     }
@@ -337,6 +384,7 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
 @Composable
 fun HomeScreen(
     belongings: List<Item>,
+    categories: List<Category>,
     onEdit: (Item) -> Unit,
     onDelete: (Item) -> Unit
 ) {
@@ -345,14 +393,22 @@ fun HomeScreen(
         mutableStateOf("")
     }
 
-    var itemToDelete by remember {
-    mutableStateOf<Item?>(null)
-}
+    var sort by remember { mutableStateOf(ItemSort.ADDED_NEWEST) }
+    var filter by remember { mutableStateOf<CategoryFilter>(CategoryFilter.All) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
 
-    val filteredItems = belongings.filter {
-        it.name.contains(searchQuery, ignoreCase = true) ||
-                it.location.contains(searchQuery, ignoreCase = true)
+    var itemToDelete by remember {
+        mutableStateOf<Item?>(null)
     }
+
+    val results = ItemQuery.filterAndSort(
+        items = belongings,
+        categories = categories,
+        search = searchQuery,
+        filter = filter,
+        sort = sort
+    )
+    val groups = ItemQuery.group(results)
 
     Column(
         modifier = Modifier
@@ -371,29 +427,77 @@ fun HomeScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
             modifier = Modifier.fillMaxWidth(),
             placeholder = {
-                Text("Search your belongings...")
+                Text("Search name, location, details, or category")
             },
             singleLine = true
         )
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(12.dp))
+
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+                FilterChip(
+                    selected = filter == CategoryFilter.All,
+                    onClick = { filter = CategoryFilter.All },
+                    label = { Text("All") }
+                )
+            }
+            items(categories, key = { it.id }) { category ->
+                FilterChip(
+                    selected = filter == CategoryFilter.Category(category.id),
+                    onClick = { filter = CategoryFilter.Category(category.id) },
+                    label = { Text(category.name) }
+                )
+            }
+            item {
+                FilterChip(
+                    selected = filter == CategoryFilter.Uncategorized,
+                    onClick = { filter = CategoryFilter.Uncategorized },
+                    label = { Text("Uncategorized") }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        Box {
+            TextButton(onClick = { sortMenuExpanded = true }) {
+                Text("Sort: ${sort.label}")
+            }
+            DropdownMenu(
+                expanded = sortMenuExpanded,
+                onDismissRequest = { sortMenuExpanded = false }
+            ) {
+                ItemSort.entries.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option.label) },
+                        onClick = {
+                            sort = option
+                            sortMenuExpanded = false
+                        }
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
 
         Text(
-            text = "My Belongings (${belongings.size})",
+            text = "My Belongings (${results.size})",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold
         )
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        if (filteredItems.isEmpty()) {
+        if (results.isEmpty()) {
             Text(
                 text = "No belongings found.",
                 modifier = Modifier.padding(vertical = 24.dp)
@@ -403,62 +507,91 @@ fun HomeScreen(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(filteredItems) { item ->
-                ItemCard(
-                item = item,
-                onEdit = { onEdit(item) },
-                onDelete = { itemToDelete = item }
-)
+                groups.forEach { group ->
+                    item(key = "header-${group.category?.id ?: "none"}") {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = CategoryIcons.icon(
+                                    group.category?.icon ?: "label"
+                                ),
+                                contentDescription = null
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = group.category?.name ?: "Uncategorized",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "(${group.items.size})",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    items(group.items, key = { it.item.id }) { entry ->
+                        ItemCard(
+                            item = entry.item,
+                            category = entry.category,
+                            onEdit = { onEdit(entry.item) },
+                            onDelete = { itemToDelete = entry.item }
+                        )
+                    }
+                }
             }
         }
     }
-}
 
-if (itemToDelete != null) {
-    AlertDialog(
-        onDismissRequest = {
-            itemToDelete = null
-        },
-        title = {
-            Text("Delete Belonging?")
-        },
-        text = {
-            Text(
-                "Are you sure you want to delete ${itemToDelete?.name}? This action cannot be undone."
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    itemToDelete?.let { item ->
-                        onDelete(item)
-                    }
-                    itemToDelete = null
-                }
-            ) {
+    if (itemToDelete != null) {
+        AlertDialog(
+            onDismissRequest = {
+                itemToDelete = null
+            },
+            title = {
+                Text("Delete Belonging?")
+            },
+            text = {
                 Text(
-                    "Delete",
-                    color = MaterialTheme.colorScheme.error
+                    "Are you sure you want to delete ${itemToDelete?.name}? This action cannot be undone."
                 )
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = {
-                    itemToDelete = null
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        itemToDelete?.let { item ->
+                            onDelete(item)
+                        }
+                        itemToDelete = null
+                    }
+                ) {
+                    Text(
+                        "Delete",
+                        color = MaterialTheme.colorScheme.error
+                    )
                 }
-            ) {
-                Text("Cancel")
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        itemToDelete = null
+                    }
+                ) {
+                    Text("Cancel")
+                }
             }
-        }
-    )
-}
+        )
+    }
 }
 
 
 @Composable
 fun ItemCard(
     item: Item,
+    category: Category? = null,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -472,13 +605,26 @@ fun ItemCard(
         Column(
             modifier = Modifier.padding(16.dp)
         ) {
-            Text(
-                text = item.name,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = CategoryIcons.icon(category?.icon ?: "label"),
+                    contentDescription = null
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = item.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
 
             Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = category?.name ?: "Uncategorized",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
 
             Text("📍 ${item.location}")
             Text(
@@ -507,9 +653,11 @@ fun ItemCard(
 @Composable
 fun AddItemScreen(
     itemToEdit: Item? = null,
+    categories: List<Category> = emptyList(),
+    onCreateCategory: (String, String) -> Unit = { _, _ -> },
     onBack: () -> Unit,
     onSave: (Item) -> Unit
-){
+){ 
 
     var name by rememberSaveable(itemToEdit?.id) {
     mutableStateOf(itemToEdit?.name ?: "")
@@ -523,9 +671,19 @@ var description by rememberSaveable(itemToEdit?.id) {
     mutableStateOf(itemToEdit?.description ?: "")
 }
 
+var selectedCategoryId by rememberSaveable(itemToEdit?.id) {
+    mutableStateOf(itemToEdit?.categoryId)
+}
+
+var showCategoryPicker by remember { mutableStateOf(false) }
+var showNewCategory by remember { mutableStateOf(false) }
+
+val selectedCategory = categories.firstOrNull { it.id == selectedCategoryId }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(20.dp)
     ) {
 
@@ -569,6 +727,27 @@ var description by rememberSaveable(itemToEdit?.id) {
             minLines = 3
         )
 
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Text(
+            text = "Category",
+            style = MaterialTheme.typography.titleSmall
+        )
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        OutlinedButton(
+            onClick = { showCategoryPicker = true },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(
+                imageVector = CategoryIcons.icon(selectedCategory?.icon ?: "label"),
+                contentDescription = null
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(selectedCategory?.name ?: "Uncategorized")
+        }
+
         Spacer(modifier = Modifier.height(24.dp))
 
         Button(
@@ -579,7 +758,9 @@ var description by rememberSaveable(itemToEdit?.id) {
             name = name.trim(),
             location = location.trim(),
             description = description.trim(),
-            createdAt = itemToEdit?.createdAt ?: System.currentTimeMillis()
+            categoryId = selectedCategoryId,
+            createdAt = itemToEdit?.createdAt ?: System.currentTimeMillis(),
+            updatedAt = itemToEdit?.updatedAt ?: 0L
 )
                 )
             },
@@ -589,6 +770,311 @@ var description by rememberSaveable(itemToEdit?.id) {
             Text("Save Belonging")
         }
     }
+
+    if (showCategoryPicker) {
+        CategoryPickerDialog(
+            categories = categories,
+            selectedId = selectedCategoryId,
+            onSelect = {
+                selectedCategoryId = it
+                showCategoryPicker = false
+            },
+            onCreate = {
+                showCategoryPicker = false
+                showNewCategory = true
+            },
+            onDismiss = { showCategoryPicker = false }
+        )
+    }
+
+    if (showNewCategory) {
+        CategoryEditorDialog(
+            initial = null,
+            onDismiss = { showNewCategory = false },
+            onSave = { newName, icon ->
+                onCreateCategory(newName.trim(), icon)
+                showNewCategory = false
+            }
+        )
+    }
+}
+
+
+@Composable
+fun CategoryScreen(
+    categories: List<Category>,
+    onBack: () -> Unit,
+    onAdd: (String, String) -> Unit,
+    onUpdate: (Category) -> Unit,
+    onDelete: (Category) -> Unit
+) {
+    var showAdd by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Category?>(null) }
+    var deleting by remember { mutableStateOf<Category?>(null) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(20.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onBack) {
+                Text("← Back")
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            Button(onClick = { showAdd = true }) {
+                Text("＋ New")
+            }
+        }
+
+        Text(
+            text = "Categories",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold
+        )
+
+        Text(
+            text = "Group your belongings by category.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        if (categories.isEmpty()) {
+            Text("No categories yet. Create one to start grouping.")
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(categories, key = { it.id }) { category ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = CategoryIcons.icon(category.icon),
+                                contentDescription = null
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = category.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = { editing = category }) {
+                                Icon(Icons.Filled.Edit, contentDescription = "Edit")
+                            }
+                            IconButton(onClick = { deleting = category }) {
+                                Icon(
+                                    Icons.Filled.Delete,
+                                    contentDescription = "Delete",
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAdd) {
+        CategoryEditorDialog(
+            initial = null,
+            onDismiss = { showAdd = false },
+            onSave = { name, icon ->
+                onAdd(name.trim(), icon)
+                showAdd = false
+            }
+        )
+    }
+
+    editing?.let { category ->
+        CategoryEditorDialog(
+            initial = category,
+            onDismiss = { editing = null },
+            onSave = { name, icon ->
+                onUpdate(category.copy(name = name.trim(), icon = icon))
+                editing = null
+            }
+        )
+    }
+
+    deleting?.let { category ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete category?") },
+            text = {
+                Text(
+                    "Items in \"${category.name}\" will become Uncategorized."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDelete(category)
+                        deleting = null
+                    }
+                ) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleting = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+}
+
+
+@Composable
+private fun CategoryPickerDialog(
+    categories: List<Category>,
+    selectedId: Int?,
+    onSelect: (Int?) -> Unit,
+    onCreate: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Choose category") },
+        text = {
+            Column {
+                LazyColumn(modifier = Modifier.heightIn(max = 280.dp)) {
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelect(null) }
+                                .padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = CategoryIcons.icon("label"),
+                                contentDescription = null
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Uncategorized", modifier = Modifier.weight(1f))
+                            if (selectedId == null) {
+                                Text("✓")
+                            }
+                        }
+                    }
+                    items(categories, key = { it.id }) { category ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelect(category.id) }
+                                .padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = CategoryIcons.icon(category.icon),
+                                contentDescription = null
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = category.name,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (selectedId == category.id) {
+                                Text("✓")
+                            }
+                        }
+                    }
+                }
+
+                TextButton(onClick = onCreate) {
+                    Text("＋ New category")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        }
+    )
+}
+
+
+@Composable
+private fun CategoryEditorDialog(
+    initial: Category? = null,
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> Unit
+) {
+    var name by remember { mutableStateOf(initial?.name ?: "") }
+    var icon by remember {
+        mutableStateOf(initial?.icon ?: CategoryIcons.options.first().first)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(if (initial == null) "New category" else "Edit category")
+        },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "Icon",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(CategoryIcons.options, key = { it.first }) { (key, vector) ->
+                        IconButton(onClick = { icon = key }) {
+                            Icon(
+                                imageVector = vector,
+                                contentDescription = key,
+                                tint = if (icon == key) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSave(name, icon) },
+                enabled = name.isNotBlank()
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 
@@ -778,7 +1264,10 @@ fun HistoryScreen(
 
 
 @Composable
-fun SettingsScreen(title: String) {
+fun SettingsScreen(
+    title: String,
+    onManageCategories: () -> Unit = {}
+) {
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -793,11 +1282,11 @@ fun SettingsScreen(title: String) {
                 database.itemDao(),
                 database.itemHistoryDao(),
                 database.reminderDao(),
-                database.notificationHistoryDao()
+                database.notificationHistoryDao(),
+                database.categoryDao()
             )
         )
     }
-
     val importManager = remember { ImportManager(context, database) }
 
     var exportStatus by remember { mutableStateOf<String?>(null) }
@@ -1287,6 +1776,42 @@ fun SettingsScreen(title: String) {
                 modifier = Modifier.padding(16.dp)
             ) {
                 Text(
+                    text = "Categories",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = "Create and manage the categories used to group belongings.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                OutlinedButton(
+                    onClick = onManageCategories,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Manage categories")
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp)
+            ) {
+                Text(
                     text = "Backup",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
@@ -1440,6 +1965,7 @@ fun SettingsScreen(title: String) {
                     Text("History entries: ${result.itemHistory}")
                     Text("Reminders: ${result.reminders}")
                     Text("Notifications: ${result.notifications}")
+                    Text("Categories: ${result.categories}")
 
                     if (result.warnings.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(8.dp))

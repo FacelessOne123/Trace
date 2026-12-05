@@ -23,6 +23,9 @@ interface ItemDao {
     @Query("DELETE FROM items")
     suspend fun clearItems()
 
+    @Query("UPDATE items SET categoryId = NULL WHERE categoryId = :categoryId")
+    suspend fun clearCategory(categoryId: Int)
+
     // Retrieve all belongings
     @Query("SELECT * FROM items ORDER BY createdAt DESC")
     fun getAllItems(): Flow<List<Item>>
