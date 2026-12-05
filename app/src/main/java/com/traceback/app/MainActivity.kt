@@ -34,6 +34,7 @@ import com.traceback.app.data.entity.Item
 import com.traceback.app.data.entity.ItemHistory
 import com.traceback.app.data.entity.NotificationHistory
 import com.traceback.app.data.repository.ItemRepository
+import com.traceback.app.data.backup.ExportManager
 import com.traceback.app.update.AppUpdater
 import com.traceback.app.viewmodel.ItemViewModel
 import com.traceback.app.viewmodel.ItemViewModelFactory
@@ -780,6 +781,41 @@ fun SettingsScreen(title: String) {
     val scope = rememberCoroutineScope()
     val currentVersion = remember { AppUpdater.installedVersionName(context) }
 
+    val exportManager = remember {
+        val database = DatabaseProvider.getDatabase(context)
+        ExportManager(
+            context,
+            ItemRepository(
+                database.itemDao(),
+                database.itemHistoryDao(),
+                database.reminderDao(),
+                database.notificationHistoryDao()
+            )
+        )
+    }
+
+    var exportStatus by remember { mutableStateOf<String?>(null) }
+    var exportBusy by remember { mutableStateOf(false) }
+
+    val createBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                exportBusy = true
+                exportStatus = "Saving backup…"
+                runCatching {
+                    withContext(Dispatchers.IO) { exportManager.exportTo(uri) }
+                }.onSuccess {
+                    exportStatus = "Backup saved."
+                }.onFailure {
+                    exportStatus = it.message ?: "Could not save the backup."
+                }
+                exportBusy = false
+            }
+        }
+    }
+
     var notificationSettings by remember {
         mutableStateOf(NotificationSettings.load(context))
     }
@@ -1160,6 +1196,54 @@ fun SettingsScreen(title: String) {
                             )
                         }
                     }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp)
+            ) {
+                Text(
+                    text = "Backup",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = "Export all your data as a JSON file.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                val message = exportStatus
+                if (message != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = message,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Button(
+                    onClick = {
+                        createBackupLauncher.launch(exportManager.suggestedFileName())
+                    },
+                    enabled = !exportBusy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (exportBusy) "Saving…" else "Export backup")
                 }
             }
         }

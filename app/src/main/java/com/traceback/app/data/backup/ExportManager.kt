@@ -1,17 +1,20 @@
 package com.traceback.app.data.backup
 
 import android.content.Context
+import android.net.Uri
 import android.os.Environment
 import com.traceback.app.data.repository.ItemRepository
 import kotlinx.coroutines.flow.first
 import java.io.File
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * Collects every persisted record, serializes it to JSON and writes it to a
- * backup file inside the app's private documents directory.
+ * Collects every persisted record, serializes it to JSON and writes it either
+ * to a local backup file or to a user-chosen [Uri] via the Storage Access
+ * Framework.
  */
 class ExportManager(
     private val context: Context,
@@ -19,18 +22,30 @@ class ExportManager(
 ) {
 
     /**
-     * Reads all four tables, builds a [TraceBackBackup] snapshot and writes it
-     * to a timestamped JSON file. Returns the generated file.
+     * Reads all four tables and builds a [TraceBackBackup] snapshot.
      */
-    suspend fun createBackup(): File {
-        val backup = TraceBackBackup(
-            items = repository.allItems.first(),
-            itemHistory = repository.allHistory.first(),
-            reminders = repository.allReminders.first(),
-            notificationHistory = repository.allNotificationHistory.first()
-        )
-        return writeBackup(backup)
+    suspend fun buildBackup(): TraceBackBackup = TraceBackBackup(
+        items = repository.allItems.first(),
+        itemHistory = repository.allHistory.first(),
+        reminders = repository.allReminders.first(),
+        notificationHistory = repository.allNotificationHistory.first()
+    )
+
+    /**
+     * Writes the current database snapshot to the user-selected location.
+     * The [uri] is created by the caller through
+     * [androidx.activity.result.contract.ActivityResultContracts.CreateDocument].
+     */
+    suspend fun exportTo(uri: Uri): Uri {
+        val json = buildBackup().toJson()
+        val stream = context.contentResolver.openOutputStream(uri)
+            ?: throw IOException("Could not open the selected file for writing.")
+        stream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+        return uri
     }
+
+    /** Writes the current snapshot to a timestamped file and returns it. */
+    suspend fun createBackup(): File = writeBackup(buildBackup())
 
     /** Serializes an already-built snapshot and writes it to a backup file. */
     fun writeBackup(backup: TraceBackBackup): File {
@@ -39,7 +54,7 @@ class ExportManager(
             directory.mkdirs()
         }
 
-        val file = File(directory, backupFileName())
+        val file = File(directory, suggestedFileName())
         file.writeText(backup.toJson())
         return file
     }
@@ -51,7 +66,8 @@ class ExportManager(
         return File(documents, "backups")
     }
 
-    private fun backupFileName(): String {
+    /** Default backup file name shown in the save dialog. */
+    fun suggestedFileName(): String {
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
         return "traceback-backup-$stamp.json"
     }
