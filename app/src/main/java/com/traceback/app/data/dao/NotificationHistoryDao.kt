@@ -12,6 +12,9 @@ interface NotificationHistoryDao {
     @Insert
     suspend fun insertHistory(history: NotificationHistory)
 
+    @Insert
+    suspend fun insertHistoryList(history: List<NotificationHistory>)
+
     @Query(
         "SELECT * FROM notification_history ORDER BY triggeredAt DESC, id DESC"
     )

@@ -15,6 +15,12 @@ interface ReminderDao {
     @Insert
     suspend fun insertReminder(reminder: Reminder): Long
 
+    @Insert
+    suspend fun insertReminders(reminders: List<Reminder>)
+
+    @Query("DELETE FROM reminders")
+    suspend fun clearReminders()
+
     @Query("SELECT * FROM reminders ORDER BY reminderTime ASC")
     fun getAllReminders(): Flow<List<Reminder>>
 

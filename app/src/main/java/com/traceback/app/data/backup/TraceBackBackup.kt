@@ -22,6 +22,8 @@ data class TraceBackBackup(
     fun toJson(): String = json.encodeToString(serializer(), this)
 
     companion object {
+        const val CURRENT_SCHEMA_VERSION = 1
+
         private val json = Json {
             prettyPrint = true
             ignoreUnknownKeys = true

@@ -35,6 +35,7 @@ import com.traceback.app.data.entity.ItemHistory
 import com.traceback.app.data.entity.NotificationHistory
 import com.traceback.app.data.repository.ItemRepository
 import com.traceback.app.data.backup.ExportManager
+import com.traceback.app.data.backup.ImportManager
 import com.traceback.app.update.AppUpdater
 import com.traceback.app.viewmodel.ItemViewModel
 import com.traceback.app.viewmodel.ItemViewModelFactory
@@ -781,8 +782,9 @@ fun SettingsScreen(title: String) {
     val scope = rememberCoroutineScope()
     val currentVersion = remember { AppUpdater.installedVersionName(context) }
 
+    val database = remember { DatabaseProvider.getDatabase(context) }
+
     val exportManager = remember {
-        val database = DatabaseProvider.getDatabase(context)
         ExportManager(
             context,
             ItemRepository(
@@ -794,8 +796,12 @@ fun SettingsScreen(title: String) {
         )
     }
 
+    val importManager = remember { ImportManager(context, database) }
+
     var exportStatus by remember { mutableStateOf<String?>(null) }
     var exportBusy by remember { mutableStateOf(false) }
+    var importStatus by remember { mutableStateOf<String?>(null) }
+    var importBusy by remember { mutableStateOf(false) }
 
     val createBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -812,6 +818,29 @@ fun SettingsScreen(title: String) {
                     exportStatus = it.message ?: "Could not save the backup."
                 }
                 exportBusy = false
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                importBusy = true
+                importStatus = "Importing backup…"
+                runCatching {
+                    withContext(Dispatchers.IO) { importManager.importFrom(uri) }
+                }.onSuccess {
+                    importStatus = "Backup restored."
+                    database.reminderDao()
+                        .getActiveReminders()
+                        .first()
+                        .forEach { ReminderScheduler.schedule(context, it) }
+                }.onFailure {
+                    importStatus = it.message ?: "Could not import the backup."
+                }
+                importBusy = false
             }
         }
     }
@@ -1221,7 +1250,7 @@ fun SettingsScreen(title: String) {
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    text = "Export all your data as a JSON file.",
+                    text = "Export all your data as a JSON file, or restore a previous backup.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
@@ -1234,16 +1263,43 @@ fun SettingsScreen(title: String) {
                     )
                 }
 
+                val importMessage = importStatus
+                if (importMessage != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = importMessage,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Button(
                     onClick = {
                         createBackupLauncher.launch(exportManager.suggestedFileName())
                     },
-                    enabled = !exportBusy,
+                    enabled = !exportBusy && !importBusy,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(if (exportBusy) "Saving…" else "Export backup")
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedButton(
+                    onClick = {
+                        importBackupLauncher.launch(
+                            arrayOf(
+                                "application/json",
+                                "text/plain",
+                                "application/octet-stream"
+                            )
+                        )
+                    },
+                    enabled = !exportBusy && !importBusy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (importBusy) "Importing…" else "Import backup")
                 }
             }
         }

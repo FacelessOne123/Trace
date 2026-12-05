@@ -13,6 +13,12 @@ interface ItemHistoryDao {
     @Insert
     suspend fun insertHistory(history: ItemHistory)
 
+    @Insert
+    suspend fun insertHistoryList(history: List<ItemHistory>)
+
+    @Query("DELETE FROM item_history")
+    suspend fun clearHistory()
+
     @Query("SELECT * FROM item_history ORDER BY changedAt DESC")
     fun getAllHistory(): Flow<List<ItemHistory>>
 

@@ -17,6 +17,12 @@ interface ItemDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertItem(item: Item)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertItems(items: List<Item>)
+
+    @Query("DELETE FROM items")
+    suspend fun clearItems()
+
     // Retrieve all belongings
     @Query("SELECT * FROM items ORDER BY createdAt DESC")
     fun getAllItems(): Flow<List<Item>>
