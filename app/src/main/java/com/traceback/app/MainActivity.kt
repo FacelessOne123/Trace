@@ -50,6 +50,7 @@ import com.traceback.app.ui.ItemQuery
 import com.traceback.app.ui.ItemSort
 import com.traceback.app.ui.ItemWithCategory
 import com.traceback.app.ui.ImagePreview
+import com.traceback.app.ui.ItemViewerDialog
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.ContentScale
@@ -424,6 +425,10 @@ fun HomeScreen(
         mutableStateOf<Item?>(null)
     }
 
+    var viewedItem by remember {
+        mutableStateOf<Item?>(null)
+    }
+
     val results = ItemQuery.filterAndSort(
         items = belongings,
         categories = categories,
@@ -561,13 +566,29 @@ fun HomeScreen(
                             item = entry.item,
                             category = entry.category,
                             imageStorage = imageStorage,
-                            onEdit = { onEdit(entry.item) },
-                            onDelete = { itemToDelete = entry.item }
+                            onClick = { viewedItem = entry.item }
                         )
                     }
                 }
             }
         }
+    }
+
+    viewedItem?.let { item ->
+        ItemViewerDialog(
+            item = item,
+            category = categories.firstOrNull { it.id == item.categoryId },
+            imageStorage = imageStorage,
+            onDismiss = { viewedItem = null },
+            onEdit = {
+                viewedItem = null
+                onEdit(item)
+            },
+            onDelete = {
+                viewedItem = null
+                itemToDelete = item
+            }
+        )
     }
 
     if (itemToDelete != null) {
@@ -617,8 +638,7 @@ fun ItemCard(
     item: Item,
     category: Category? = null,
     imageStorage: ImageStorage? = null,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onClick: () -> Unit
 ) {
     val imageBitmap = remember(item.imagePath, imageStorage) {
         item.imagePath
@@ -627,7 +647,9 @@ fun ItemCard(
     }
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant
@@ -675,20 +697,6 @@ fun ItemCard(
                 text = item.description,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(onClick = onEdit) {
-                    Text("Edit")
-                }
-
-                OutlinedButton(onClick = onDelete) {
-                    Text("Delete")
-                }
-            }
         }
     }
 }
