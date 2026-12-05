@@ -2,6 +2,7 @@
 package com.traceback.app
 
 import android.os.Bundle
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -800,8 +801,10 @@ fun SettingsScreen(title: String) {
 
     var exportStatus by remember { mutableStateOf<String?>(null) }
     var exportBusy by remember { mutableStateOf(false) }
-    var importStatus by remember { mutableStateOf<String?>(null) }
     var importBusy by remember { mutableStateOf(false) }
+    var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
+    var importResult by remember { mutableStateOf<ImportManager.ImportResult?>(null) }
+    var importError by remember { mutableStateOf<String?>(null) }
 
     val createBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -826,22 +829,28 @@ fun SettingsScreen(title: String) {
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            scope.launch {
-                importBusy = true
-                importStatus = "Importing backup…"
-                runCatching {
-                    withContext(Dispatchers.IO) { importManager.importFrom(uri) }
-                }.onSuccess {
-                    importStatus = "Backup restored."
-                    database.reminderDao()
-                        .getActiveReminders()
-                        .first()
-                        .forEach { ReminderScheduler.schedule(context, it) }
-                }.onFailure {
-                    importStatus = it.message ?: "Could not import the backup."
-                }
-                importBusy = false
+            pendingImportUri = uri
+        }
+    }
+
+    fun runImport(uri: Uri) {
+        if (importBusy) return
+        scope.launch {
+            importBusy = true
+            importResult = null
+            importError = null
+            runCatching {
+                withContext(Dispatchers.IO) { importManager.importFrom(uri) }
+            }.onSuccess { result ->
+                importResult = result
+                database.reminderDao()
+                    .getActiveReminders()
+                    .first()
+                    .forEach { ReminderScheduler.schedule(context, it) }
+            }.onFailure {
+                importError = it.message ?: "Could not import the backup."
             }
+            importBusy = false
         }
     }
 
@@ -1263,15 +1272,6 @@ fun SettingsScreen(title: String) {
                     )
                 }
 
-                val importMessage = importStatus
-                if (importMessage != null) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = importMessage,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Button(
@@ -1303,6 +1303,78 @@ fun SettingsScreen(title: String) {
                 }
             }
         }
+    }
+
+    val confirmationUri = pendingImportUri
+    if (confirmationUri != null) {
+        AlertDialog(
+            onDismissRequest = { pendingImportUri = null },
+            title = { Text("Restore backup?") },
+            text = {
+                Text(
+                    "This replaces all current data with the selected backup. " +
+                        "This action cannot be undone."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingImportUri = null
+                        runImport(confirmationUri)
+                    }
+                ) {
+                    Text("Restore")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingImportUri = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    val result = importResult
+    if (result != null) {
+        AlertDialog(
+            onDismissRequest = { importResult = null },
+            title = { Text("Import complete") },
+            text = {
+                Column {
+                    Text("Belongings: ${result.items}")
+                    Text("History entries: ${result.itemHistory}")
+                    Text("Reminders: ${result.reminders}")
+                    Text("Notifications: ${result.notifications}")
+
+                    if (result.warnings.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text("Warnings:", fontWeight = FontWeight.Bold)
+                        result.warnings.forEach { warning ->
+                            Text("• $warning")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { importResult = null }) {
+                    Text("OK")
+                }
+            }
+        )
+    }
+
+    val error = importError
+    if (error != null) {
+        AlertDialog(
+            onDismissRequest = { importError = null },
+            title = { Text("Import failed") },
+            text = { Text(error) },
+            confirmButton = {
+                TextButton(onClick = { importError = null }) {
+                    Text("OK")
+                }
+            }
+        )
     }
 }
 

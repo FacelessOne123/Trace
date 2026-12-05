@@ -15,22 +15,44 @@ class ImportManager(
     private val database: TraceBackDatabase
 ) {
 
-    /**
-     * Parses the backup at [uri] and replaces all stored records with its
-     * contents in a single transaction.
-     */
-    suspend fun importFrom(uri: Uri): TraceBackBackup {
-        val text = context.contentResolver.openInputStream(uri)
-            ?.bufferedReader(Charsets.UTF_8)
-            ?.use { it.readText() }
-            ?: throw IOException("Could not open the selected backup file.")
+    /** Summary of a completed import. */
+    data class ImportResult(
+        val items: Int,
+        val itemHistory: Int,
+        val reminders: Int,
+        val notifications: Int,
+        val warnings: List<String>,
+        val durationMs: Long
+    )
 
-        val backup = TraceBackBackup.fromJson(text)
-        if (backup.schemaVersion > TraceBackBackup.CURRENT_SCHEMA_VERSION) {
-            throw IOException(
-                "This backup was created by a newer version of TraceBack."
-            )
+    /**
+     * Parses and validates the backup at [uri], then replaces all stored records
+     * with its contents in a single transaction.
+     *
+     * @throws BackupImportException when the file cannot be read, is not a valid
+     * backup, or fails validation.
+     */
+    suspend fun importFrom(uri: Uri): ImportResult {
+        val startedAt = System.currentTimeMillis()
+
+        val text = try {
+            context.contentResolver.openInputStream(uri)
+                ?.bufferedReader(Charsets.UTF_8)
+                ?.use { it.readText() }
+                ?: throw BackupImportException("Could not open the selected backup file.")
+        } catch (error: BackupImportException) {
+            throw error
+        } catch (error: IOException) {
+            throw BackupImportException("Could not read the selected backup file.")
         }
+
+        val validated = when (val result = BackupValidator.validate(text)) {
+            is BackupValidator.Result.Invalid ->
+                throw BackupImportException(result.errors.joinToString(" "))
+            is BackupValidator.Result.Valid -> result
+        }
+
+        val backup = validated.backup
 
         database.withTransaction {
             val itemDao = database.itemDao()
@@ -49,6 +71,13 @@ class ImportManager(
             notificationDao.insertHistoryList(backup.notificationHistory)
         }
 
-        return backup
+        return ImportResult(
+            items = backup.items.size,
+            itemHistory = backup.itemHistory.size,
+            reminders = backup.reminders.size,
+            notifications = backup.notificationHistory.size,
+            warnings = validated.warnings,
+            durationMs = System.currentTimeMillis() - startedAt
+        )
     }
 }
