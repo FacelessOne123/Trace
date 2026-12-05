@@ -4,10 +4,13 @@ import com.traceback.app.data.entity.Item
 import com.traceback.app.data.entity.ItemHistory
 import com.traceback.app.data.entity.NotificationHistory
 import com.traceback.app.data.entity.Reminder
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 /**
  * Snapshot of all persisted data, used for backup/restore.
  */
+@Serializable
 data class TraceBackBackup(
     val schemaVersion: Int = 1,
     val exportedAt: Long = System.currentTimeMillis(),
@@ -15,4 +18,17 @@ data class TraceBackBackup(
     val itemHistory: List<ItemHistory> = emptyList(),
     val reminders: List<Reminder> = emptyList(),
     val notificationHistory: List<NotificationHistory> = emptyList()
-)
+) {
+    fun toJson(): String = json.encodeToString(serializer(), this)
+
+    companion object {
+        private val json = Json {
+            prettyPrint = true
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        }
+
+        fun fromJson(text: String): TraceBackBackup =
+            json.decodeFromString(serializer(), text)
+    }
+}
