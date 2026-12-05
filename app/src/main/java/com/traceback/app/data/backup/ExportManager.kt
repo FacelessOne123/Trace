@@ -33,14 +33,21 @@ class ExportManager(
 
     /**
      * Writes the current database snapshot to the user-selected location.
+     * When [password] is supplied the JSON is encrypted before writing.
      * The [uri] is created by the caller through
      * [androidx.activity.result.contract.ActivityResultContracts.CreateDocument].
      */
-    suspend fun exportTo(uri: Uri): Uri {
+    suspend fun exportTo(uri: Uri, password: CharArray? = null): Uri {
         val json = buildBackup().toJson()
+        val payload = if (password != null) {
+            BackupCrypto.encrypt(json, password)
+        } else {
+            json
+        }
+
         val stream = context.contentResolver.openOutputStream(uri)
             ?: throw IOException("Could not open the selected file for writing.")
-        stream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+        stream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
         return uri
     }
 

@@ -26,27 +26,37 @@ class ImportManager(
     )
 
     /**
-     * Parses and validates the backup at [uri], then replaces all stored records
-     * with its contents in a single transaction.
+     * Returns true when the backup at [uri] is an encrypted envelope.
+     */
+    suspend fun isEncrypted(uri: Uri): Boolean {
+        val text = readText(uri)
+        return BackupCrypto.isEncrypted(text)
+    }
+
+    /**
+     * Parses and validates the backup at [uri], decrypting it with [password]
+     * when the file is encrypted, then replaces all stored records with its
+     * contents in a single transaction.
      *
      * @throws BackupImportException when the file cannot be read, is not a valid
-     * backup, or fails validation.
+     * backup, fails validation, or needs/uses an incorrect password.
      */
-    suspend fun importFrom(uri: Uri): ImportResult {
+    suspend fun importFrom(uri: Uri, password: CharArray? = null): ImportResult {
         val startedAt = System.currentTimeMillis()
 
-        val text = try {
-            context.contentResolver.openInputStream(uri)
-                ?.bufferedReader(Charsets.UTF_8)
-                ?.use { it.readText() }
-                ?: throw BackupImportException("Could not open the selected backup file.")
-        } catch (error: BackupImportException) {
-            throw error
-        } catch (error: IOException) {
-            throw BackupImportException("Could not read the selected backup file.")
+        val text = readText(uri)
+        val plaintext = if (BackupCrypto.isEncrypted(text)) {
+            if (password == null) {
+                throw BackupImportException(
+                    "This backup is encrypted. Enter its password to continue."
+                )
+            }
+            BackupCrypto.decrypt(text, password)
+        } else {
+            text
         }
 
-        val validated = when (val result = BackupValidator.validate(text)) {
+        val validated = when (val result = BackupValidator.validate(plaintext)) {
             is BackupValidator.Result.Invalid ->
                 throw BackupImportException(result.errors.joinToString(" "))
             is BackupValidator.Result.Valid -> result
@@ -79,5 +89,16 @@ class ImportManager(
             warnings = validated.warnings,
             durationMs = System.currentTimeMillis() - startedAt
         )
+    }
+
+    private fun readText(uri: Uri): String = try {
+        context.contentResolver.openInputStream(uri)
+            ?.bufferedReader(Charsets.UTF_8)
+            ?.use { it.readText() }
+            ?: throw BackupImportException("Could not open the selected backup file.")
+    } catch (error: BackupImportException) {
+        throw error
+    } catch (error: IOException) {
+        throw BackupImportException("Could not read the selected backup file.")
     }
 }

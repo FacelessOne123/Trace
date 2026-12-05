@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.traceback.app.data.database.DatabaseProvider
 import com.traceback.app.data.entity.Item
@@ -806,22 +807,40 @@ fun SettingsScreen(title: String) {
     var importResult by remember { mutableStateOf<ImportManager.ImportResult?>(null) }
     var importError by remember { mutableStateOf<String?>(null) }
 
+    var encryptBackup by remember { mutableStateOf(false) }
+    var showExportPasswordDialog by remember { mutableStateOf(false) }
+    var pendingExportPassword by remember { mutableStateOf<CharArray?>(null) }
+
+    var encryptedImportUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingImportPassword by remember { mutableStateOf<CharArray?>(null) }
+
     val createBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
+        val password = pendingExportPassword
         if (uri != null) {
             scope.launch {
                 exportBusy = true
                 exportStatus = "Saving backup…"
-                runCatching {
-                    withContext(Dispatchers.IO) { exportManager.exportTo(uri) }
-                }.onSuccess {
-                    exportStatus = "Backup saved."
+                val outcome = runCatching {
+                    withContext(Dispatchers.IO) { exportManager.exportTo(uri, password) }
+                }
+                password?.fill('\u0000')
+                pendingExportPassword = null
+                outcome.onSuccess {
+                    exportStatus = if (password != null) {
+                        "Encrypted backup saved."
+                    } else {
+                        "Backup saved."
+                    }
                 }.onFailure {
                     exportStatus = it.message ?: "Could not save the backup."
                 }
                 exportBusy = false
             }
+        } else {
+            password?.fill('\u0000')
+            pendingExportPassword = null
         }
     }
 
@@ -829,19 +848,36 @@ fun SettingsScreen(title: String) {
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            pendingImportUri = uri
+            scope.launch {
+                importBusy = true
+                val encrypted = withContext(Dispatchers.IO) {
+                    runCatching { importManager.isEncrypted(uri) }.getOrDefault(false)
+                }
+                importBusy = false
+                if (encrypted) {
+                    pendingImportPassword?.fill('\u0000')
+                    pendingImportPassword = null
+                    encryptedImportUri = uri
+                } else {
+                    pendingImportUri = uri
+                }
+            }
         }
     }
 
     fun runImport(uri: Uri) {
         if (importBusy) return
+        val password = pendingImportPassword
         scope.launch {
             importBusy = true
             importResult = null
             importError = null
-            runCatching {
-                withContext(Dispatchers.IO) { importManager.importFrom(uri) }
-            }.onSuccess { result ->
+            val outcome = runCatching {
+                withContext(Dispatchers.IO) { importManager.importFrom(uri, password) }
+            }
+            password?.fill('\u0000')
+            pendingImportPassword = null
+            outcome.onSuccess { result ->
                 importResult = result
                 database.reminderDao()
                     .getActiveReminders()
@@ -1263,6 +1299,27 @@ fun SettingsScreen(title: String) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Encrypt backup")
+                        Text(
+                            text = "Protect the file with a password (PBKDF2 + AES-256).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = encryptBackup,
+                        onCheckedChange = { encryptBackup = it }
+                    )
+                }
+
                 val message = exportStatus
                 if (message != null) {
                     Spacer(modifier = Modifier.height(8.dp))
@@ -1276,7 +1333,11 @@ fun SettingsScreen(title: String) {
 
                 Button(
                     onClick = {
-                        createBackupLauncher.launch(exportManager.suggestedFileName())
+                        if (encryptBackup) {
+                            showExportPasswordDialog = true
+                        } else {
+                            createBackupLauncher.launch(exportManager.suggestedFileName())
+                        }
                     },
                     enabled = !exportBusy && !importBusy,
                     modifier = Modifier.fillMaxWidth()
@@ -1308,7 +1369,11 @@ fun SettingsScreen(title: String) {
     val confirmationUri = pendingImportUri
     if (confirmationUri != null) {
         AlertDialog(
-            onDismissRequest = { pendingImportUri = null },
+            onDismissRequest = {
+                pendingImportUri = null
+                pendingImportPassword?.fill('\u0000')
+                pendingImportPassword = null
+            },
             title = { Text("Restore backup?") },
             text = {
                 Text(
@@ -1327,9 +1392,39 @@ fun SettingsScreen(title: String) {
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingImportUri = null }) {
+                TextButton(
+                    onClick = {
+                        pendingImportUri = null
+                        pendingImportPassword?.fill('\u0000')
+                        pendingImportPassword = null
+                    }
+                ) {
                     Text("Cancel")
                 }
+            }
+        )
+    }
+
+    if (showExportPasswordDialog) {
+        ExportPasswordDialog(
+            onDismiss = { showExportPasswordDialog = false },
+            onConfirm = { password ->
+                showExportPasswordDialog = false
+                pendingExportPassword = password
+                createBackupLauncher.launch(exportManager.suggestedFileName())
+            }
+        )
+    }
+
+    val encryptedUri = encryptedImportUri
+    if (encryptedUri != null) {
+        ImportPasswordDialog(
+            onDismiss = { encryptedImportUri = null },
+            onConfirm = { password ->
+                encryptedImportUri = null
+                pendingImportPassword?.fill('\u0000')
+                pendingImportPassword = password
+                pendingImportUri = encryptedUri
             }
         )
     }
@@ -1376,6 +1471,119 @@ fun SettingsScreen(title: String) {
             }
         )
     }
+}
+
+
+@Composable
+private fun ExportPasswordDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (CharArray) -> Unit
+) {
+    var password by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    val tooShort = password.isNotEmpty() && password.length < 8
+    val mismatch = confirmation.isNotEmpty() && confirmation != password
+    val canConfirm = password.length >= 8 && confirmation == password
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Encrypt backup") },
+        text = {
+            Column {
+                Text("Choose a password. You will need it to restore this backup.")
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Password") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = confirmation,
+                    onValueChange = { confirmation = it },
+                    label = { Text("Confirm password") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                when {
+                    tooShort -> {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Use at least 8 characters.",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    mismatch -> {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Passwords do not match.",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(password.toCharArray()) },
+                enabled = canConfirm
+            ) {
+                Text("Encrypt & save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+
+@Composable
+private fun ImportPasswordDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (CharArray) -> Unit
+) {
+    var password by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Encrypted backup") },
+        text = {
+            Column {
+                Text("Enter the password used to encrypt this backup.")
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Password") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(password.toCharArray()) },
+                enabled = password.isNotEmpty()
+            ) {
+                Text("Unlock")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 
