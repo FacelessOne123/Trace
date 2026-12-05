@@ -56,29 +56,34 @@ class ItemViewModel(
         pendingImage: Uri?,
         removeImage: Boolean,
         isNew: Boolean,
+        tempFile: java.io.File? = null,
         onSaved: () -> Unit
     ) {
         viewModelScope.launch {
-            val oldPath = item.imagePath
-            val newPath = when {
-                pendingImage != null -> runCatching {
-                    imageStorage.save(pendingImage)
-                }.getOrElse { oldPath }
-                removeImage -> null
-                else -> oldPath
-            }
+            try {
+                val oldPath = item.imagePath
+                val newPath = when {
+                    pendingImage != null -> runCatching {
+                        imageStorage.save(pendingImage)
+                    }.getOrElse { oldPath }
+                    removeImage -> null
+                    else -> oldPath
+                }
 
-            val finalItem = item.copy(imagePath = newPath)
-            if (isNew) {
-                repository.insertItem(finalItem)
-            } else {
-                repository.updateItem(finalItem)
-            }
+                val finalItem = item.copy(imagePath = newPath)
+                if (isNew) {
+                    repository.insertItem(finalItem)
+                } else {
+                    repository.updateItem(finalItem)
+                }
 
-            if (oldPath != null && oldPath != newPath) {
-                imageStorage.delete(oldPath)
+                if (oldPath != null && oldPath != newPath) {
+                    imageStorage.delete(oldPath)
+                }
+                onSaved()
+            } finally {
+                tempFile?.delete()
             }
-            onSaved()
         }
     }
 

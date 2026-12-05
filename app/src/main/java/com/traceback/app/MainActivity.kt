@@ -85,6 +85,9 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import android.content.ActivityNotFoundException
+import android.widget.Toast
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.width
@@ -277,12 +280,13 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
         onBack = {
             selectedItem = null
         },
-        onSave = { item, pendingImage, removeImage ->
+        onSave = { item, pendingImage, removeImage, tempFile ->
             itemViewModel.saveItem(
                 item = item,
                 pendingImage = pendingImage,
                 removeImage = removeImage,
-                isNew = false
+                isNew = false,
+                tempFile = tempFile
             ) {
                 selectedItem = null
             }
@@ -312,12 +316,13 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
         onBack = {
             showAddScreen = false
         },
-        onSave = { item, pendingImage, removeImage ->
+        onSave = { item, pendingImage, removeImage, tempFile ->
             itemViewModel.saveItem(
                 item = item,
                 pendingImage = pendingImage,
                 removeImage = removeImage,
-                isNew = true
+                isNew = true,
+                tempFile = tempFile
             ) {
                 showAddScreen = false
                 selectedTab = "Home"
@@ -709,7 +714,7 @@ fun AddItemScreen(
     imageStorage: ImageStorage,
     onCreateCategory: (String, String) -> Unit = { _, _ -> },
     onBack: () -> Unit,
-    onSave: (Item, Uri?, Boolean) -> Unit
+    onSave: (Item, Uri?, Boolean, File?) -> Unit
 ){ 
 
     var name by rememberSaveable(itemToEdit?.id) {
@@ -734,15 +739,37 @@ var showNewCategory by remember { mutableStateOf(false) }
 val context = LocalContext.current
 var pendingImageUri by remember { mutableStateOf<Uri?>(null) }
 var removeImage by remember { mutableStateOf(false) }
+var pendingCaptureFile by remember { mutableStateOf<File?>(null) }
+var captureTargetFile by remember { mutableStateOf<File?>(null) }
 val existingImagePath = itemToEdit?.imagePath
 
 val imagePicker = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.PickVisualMedia()
 ) { uri ->
     if (uri != null) {
+        pendingCaptureFile?.delete()
+        pendingCaptureFile = null
         pendingImageUri = uri
         removeImage = false
     }
+}
+
+val cameraLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.TakePicture()
+) { success ->
+    val target = captureTargetFile
+    if (success && target != null) {
+        pendingImageUri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            target
+        )
+        pendingCaptureFile = target
+        removeImage = false
+    } else {
+        target?.delete()
+    }
+    captureTargetFile = null
 }
 
 val previewBitmap = remember(pendingImageUri, existingImagePath, removeImage) {
@@ -750,7 +777,7 @@ val previewBitmap = remember(pendingImageUri, existingImagePath, removeImage) {
         pendingImageUri != null ->
             ImagePreview.loadUri(context, pendingImageUri!!)
         !removeImage && existingImagePath != null ->
-            ImagePreview.loadFile(imageStorage.file(existingImagePath))
+            imageStorage.file(existingImagePath)?.let { ImagePreview.loadFile(it) }
         else -> null
     }
 }
@@ -829,6 +856,47 @@ val selectedCategory = categories.firstOrNull { it.id == selectedCategoryId }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
                 onClick = {
+                    try {
+                        val dir = File(context.cacheDir, "captures").apply { mkdirs() }
+                        val file = File(
+                            dir,
+                            "capture_${System.currentTimeMillis()}.jpg"
+                        )
+                        val uri = FileProvider.getUriForFile(
+                            context,
+                            "${context.packageName}.fileprovider",
+                            file
+                        )
+                        pendingCaptureFile?.delete()
+                        pendingCaptureFile = null
+                        pendingImageUri = null
+                        captureTargetFile = file
+                        cameraLauncher.launch(uri)
+                    } catch (error: ActivityNotFoundException) {
+                        captureTargetFile = null
+                        Toast.makeText(
+                            context,
+                            "No camera app available.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    } catch (error: Exception) {
+                        captureTargetFile = null
+                        Toast.makeText(
+                            context,
+                            "Could not open the camera.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            ) {
+                Text("📷 Camera")
+            }
+
+            OutlinedButton(
+                onClick = {
+                    pendingCaptureFile?.delete()
+                    pendingCaptureFile = null
+                    pendingImageUri = null
                     imagePicker.launch(
                         PickVisualMediaRequest(
                             ActivityResultContracts.PickVisualMedia.ImageOnly
@@ -836,13 +904,15 @@ val selectedCategory = categories.firstOrNull { it.id == selectedCategoryId }
                     )
                 }
             ) {
-                Text(if (previewBitmap == null) "Add photo" else "Change photo")
+                Text("Gallery")
             }
 
             if (previewBitmap != null) {
                 TextButton(
                     onClick = {
                         pendingImageUri = null
+                        pendingCaptureFile?.delete()
+                        pendingCaptureFile = null
                         removeImage = existingImagePath != null
                     }
                 ) {
@@ -888,7 +958,8 @@ val selectedCategory = categories.firstOrNull { it.id == selectedCategoryId }
             imagePath = existingImagePath
 ),
                     pendingImageUri,
-                    removeImage
+                    removeImage,
+                    pendingCaptureFile
                 )
             },
             modifier = Modifier.fillMaxWidth(),

@@ -21,7 +21,16 @@ class ImageStorage(private val context: Context) {
     private val imagesDir: File
         get() = File(context.filesDir, "images").apply { mkdirs() }
 
-    fun file(name: String): File = File(imagesDir, name)
+    fun file(name: String): File? {
+        if (!isSafeImageName(name)) return null
+        return try {
+            val dir = imagesDir.canonicalFile
+            val candidate = File(dir, name).canonicalFile
+            if (candidate.parentFile == dir) candidate else null
+        } catch (error: IOException) {
+            null
+        }
+    }
 
     /** Copies [uri] into app storage and returns the stored file name. */
     suspend fun save(uri: Uri): String = withContext(Dispatchers.IO) {
@@ -48,8 +57,9 @@ class ImageStorage(private val context: Context) {
         if (scaled !== bitmap) bitmap.recycle()
 
         val name = "${UUID.randomUUID()}.jpg"
+        val target = file(name) ?: throw IOException("Could not create the image file.")
         try {
-            FileOutputStream(file(name)).use { output ->
+            FileOutputStream(target).use { output ->
                 scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)
             }
         } finally {
@@ -61,12 +71,20 @@ class ImageStorage(private val context: Context) {
     /** Deletes a stored image, ignoring missing files. */
     fun delete(name: String?) {
         if (name.isNullOrBlank()) return
-        file(name).delete()
+        file(name)?.delete()
     }
 
     companion object {
         const val MAX_EDGE = 1600
         const val JPEG_QUALITY = 85
+
+        /** True only for a plain file name that stays inside the images directory. */
+        fun isSafeImageName(name: String): Boolean =
+            name.isNotBlank() &&
+                name != "." &&
+                name != ".." &&
+                !name.contains('/') &&
+                !name.contains('\\')
 
         /** Power-of-two sample size so the decoded bitmap stays near [maxEdge]. */
         fun sampleSize(width: Int, height: Int, maxEdge: Int): Int {
