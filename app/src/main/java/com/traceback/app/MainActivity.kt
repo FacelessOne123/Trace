@@ -50,6 +50,7 @@ import com.traceback.app.ui.ItemQuery
 import com.traceback.app.ui.ItemSort
 import com.traceback.app.ui.ItemWithCategory
 import com.traceback.app.ui.ImagePreview
+import com.traceback.app.ui.ItemThumbnail
 import com.traceback.app.ui.ItemViewerDialog
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.Image
@@ -265,6 +266,7 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
                 ReminderDetailScreen(
                     reminder = reminderToShow,
                     belongings = belongings,
+                    imageStorage = imageStorage,
                     onBack = {
                         selectedReminder = null
                     }
@@ -353,6 +355,7 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
         "Reminders" -> ReminderScreen(
             reminders = reminders,
             belongings = belongings,
+            imageStorage = imageStorage,
             onAddReminder = { reminder ->
                 if (
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -645,12 +648,6 @@ fun ItemCard(
     imageStorage: ImageStorage? = null,
     onClick: () -> Unit
 ) {
-    val imageBitmap = remember(item.imagePath, imageStorage) {
-        item.imagePath
-            ?.let { path -> imageStorage?.file(path) }
-            ?.let { ImagePreview.loadFile(it) }
-    }
-
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -660,48 +657,48 @@ fun ItemCard(
             containerColor = MaterialTheme.colorScheme.surfaceVariant
         )
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp)
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.Top
         ) {
-            if (imageBitmap != null) {
-                Image(
-                    bitmap = imageBitmap,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(160.dp)
-                        .clip(RoundedCornerShape(12.dp)),
-                    contentScale = ContentScale.Crop
+            if (imageStorage != null && !item.imagePath.isNullOrBlank()) {
+                ItemThumbnail(
+                    imagePath = item.imagePath,
+                    imageStorage = imageStorage,
+                    size = 72.dp,
+                    contentDescription = item.name
                 )
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.width(12.dp))
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = CategoryIcons.icon(category?.icon ?: "label"),
-                    contentDescription = null
-                )
-                Spacer(modifier = Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = CategoryIcons.icon(category?.icon ?: "label"),
+                        contentDescription = null
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = item.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
                 Text(
-                    text = item.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    text = category?.name ?: "Uncategorized",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                Text("📍 ${item.location}")
+                Text(
+                    text = item.description,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = category?.name ?: "Uncategorized",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-
-            Text("📍 ${item.location}")
-            Text(
-                text = item.description,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }
@@ -2395,6 +2392,7 @@ fun ReminderScreen(
     onUpdateReminder: (Reminder) -> Unit,
     reminders: List<Reminder>,
     belongings: List<Item>,
+    imageStorage: ImageStorage,
     onAddReminder: (Reminder) -> Unit,
     onToggleComplete: (Reminder) -> Unit,
     onDelete: (Reminder) -> Unit,
@@ -2846,6 +2844,17 @@ fun ReminderScreen(
                                             ),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
+                                            if (!linkedItem.imagePath.isNullOrBlank()) {
+                                                ItemThumbnail(
+                                                    imagePath = linkedItem.imagePath,
+                                                    imageStorage = imageStorage,
+                                                    size = 28.dp,
+                                                    cornerRadius = 6.dp,
+                                                    contentDescription = linkedItem.name,
+                                                    maxSizePx = 128
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                            }
                                             Text(
                                                 text = "🔗 ${linkedItem.name}",
                                                 style = MaterialTheme.typography.labelLarge,
@@ -3068,9 +3077,34 @@ fun ReminderScreen(
                             it.id == selectedItemId
                         }
 
-                        Text(
-                            selectedItem?.name ?: "Link to a belonging (Optional)"
-                        )
+                        if (selectedItem != null && !selectedItem.imagePath.isNullOrBlank()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ItemThumbnail(
+                                    imagePath = selectedItem.imagePath,
+                                    imageStorage = imageStorage,
+                                    size = 40.dp,
+                                    cornerRadius = 8.dp,
+                                    contentDescription = selectedItem.name,
+                                    maxSizePx = 160
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(selectedItem.name)
+                                    Text(
+                                        text = selectedItem.location,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        } else {
+                            Text(
+                                selectedItem?.name ?: "Link to a belonging (Optional)"
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -3200,13 +3234,39 @@ fun ReminderScreen(
                 }
 
                 items(belongings, key = { it.id }) { item ->
-                    TextButton(
-                        onClick = {
-                            selectedItemId = item.id
-                            showItemPicker = false
-                        }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                selectedItemId = item.id
+                                showItemPicker = false
+                            }
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(item.name)
+                        if (!item.imagePath.isNullOrBlank()) {
+                            ItemThumbnail(
+                                imagePath = item.imagePath,
+                                imageStorage = imageStorage,
+                                size = 40.dp,
+                                cornerRadius = 8.dp,
+                                contentDescription = item.name,
+                                maxSizePx = 160
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.name,
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            Text(
+                                text = item.location,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -3263,6 +3323,7 @@ fun ReminderScreen(
 fun ReminderDetailScreen(
     reminder: Reminder,
     belongings: List<Item>,
+    imageStorage: ImageStorage,
     onBack: () -> Unit
 ) {
     val linkedItem = belongings.firstOrNull {
@@ -3320,9 +3381,23 @@ fun ReminderDetailScreen(
         )
 
         if (linkedItem != null) {
-            Text("Name: ${linkedItem.name}")
-            Text("Location: ${linkedItem.location}")
-            Text("Description: ${linkedItem.description}")
+            Row(verticalAlignment = Alignment.Top) {
+                if (!linkedItem.imagePath.isNullOrBlank()) {
+                    ItemThumbnail(
+                        imagePath = linkedItem.imagePath,
+                        imageStorage = imageStorage,
+                        size = 72.dp,
+                        contentDescription = linkedItem.name
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Name: ${linkedItem.name}")
+                    Text("Location: ${linkedItem.location}")
+                    Text("Description: ${linkedItem.description}")
+                }
+            }
         } else {
             Text("No belonging linked to this reminder.")
         }
