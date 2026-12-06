@@ -1,6 +1,7 @@
 package com.traceback.app.ui
 
 import com.traceback.app.data.entity.Item
+import com.traceback.app.data.entity.ItemStatus
 import com.traceback.app.data.entity.Reminder
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -14,6 +15,8 @@ class DashboardStatsTest {
         description = ""
     )
 
+    private fun lostItem(id: Int) = item(id).copy(status = ItemStatus.LOST)
+
     private fun reminder(id: Int, time: Long, completed: Boolean = false) = Reminder(
         id = id,
         title = "Reminder $id",
@@ -24,7 +27,7 @@ class DashboardStatsTest {
     @Test
     fun countsTotalsPendingAndOverdue() {
         val stats = DashboardStats.from(
-            belongings = listOf(item(1), item(2)),
+            belongings = listOf(item(1), lostItem(2)),
             reminders = listOf(
                 reminder(1, time = 500L),
                 reminder(2, time = 2_000L),
@@ -37,6 +40,7 @@ class DashboardStatsTest {
         assertEquals(3, stats.totalReminders)
         assertEquals(2, stats.pendingReminders)
         assertEquals(1, stats.overdueReminders)
+        assertEquals(1, stats.lostBelongings)
     }
 
     @Test
@@ -51,6 +55,7 @@ class DashboardStatsTest {
         assertEquals(0, stats.totalReminders)
         assertEquals(0, stats.pendingReminders)
         assertEquals(0, stats.overdueReminders)
+        assertEquals(0, stats.lostBelongings)
     }
 
     @Test

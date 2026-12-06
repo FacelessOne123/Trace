@@ -54,6 +54,7 @@ import com.traceback.app.ui.ImagePreview
 import com.traceback.app.ui.ItemThumbnail
 import com.traceback.app.ui.ItemStatusBadge
 import com.traceback.app.ui.ItemViewerDialog
+import com.traceback.app.ui.LostItemsOverview
 import com.traceback.app.ui.PhotoViewerDialog
 import com.traceback.app.ui.StatsDashboard
 import com.traceback.app.ui.DashboardStats
@@ -459,156 +460,171 @@ fun HomeScreen(
         sort = sort
     )
     val groups = ItemQuery.group(results)
+    val lostItems = belongings.filter { it.status == ItemStatus.LOST }
     val dashboardStats = DashboardStats.from(belongings, reminders)
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(20.dp)
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-
-        Text(
-            text = "TraceBack",
-            style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.Bold
-        )
-
-        Text(
-            text = "Never forget where you put your things.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        StatsDashboard(stats = dashboardStats)
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = {
-                Text("Search name, location, details, or category")
-            },
-            singleLine = true
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item {
-                FilterChip(
-                    selected = filter == CategoryFilter.All,
-                    onClick = { filter = CategoryFilter.All },
-                    label = { Text("All") }
+        item(key = "home-header") {
+            Column {
+                Text(
+                    text = "TraceBack",
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold
                 )
-            }
-            items(categories, key = { it.id }) { category ->
-                FilterChip(
-                    selected = filter == CategoryFilter.Category(category.id),
-                    onClick = { filter = CategoryFilter.Category(category.id) },
-                    label = { Text(category.name) }
-                )
-            }
-            item {
-                FilterChip(
-                    selected = filter == CategoryFilter.Uncategorized,
-                    onClick = { filter = CategoryFilter.Uncategorized },
-                    label = { Text("Uncategorized") }
+
+                Text(
+                    text = "Never forget where you put your things.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "My Belongings (${results.size})",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                modifier = Modifier.weight(1f)
-            )
+        item(key = "dashboard") {
+            StatsDashboard(stats = dashboardStats)
+        }
 
-            Box {
-                TextButton(onClick = { sortMenuExpanded = true }) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Sort,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "Sort: ${sort.shortLabel}",
-                        maxLines = 1
+        if (lostItems.isNotEmpty()) {
+            item(key = "lost-overview") {
+                LostItemsOverview(
+                    lostItems = lostItems,
+                    imageStorage = imageStorage,
+                    onClick = { viewedItem = it }
+                )
+            }
+        }
+
+        item(key = "search") {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = {
+                    Text("Search name, location, details, or category")
+                },
+                singleLine = true
+            )
+        }
+
+        item(key = "filters") {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    FilterChip(
+                        selected = filter == CategoryFilter.All,
+                        onClick = { filter = CategoryFilter.All },
+                        label = { Text("All") }
                     )
                 }
-                DropdownMenu(
-                    expanded = sortMenuExpanded,
-                    onDismissRequest = { sortMenuExpanded = false }
-                ) {
-                    ItemSort.entries.forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(option.label) },
-                            onClick = {
-                                sort = option
-                                sortMenuExpanded = false
-                            }
+                items(categories, key = { it.id }) { category ->
+                    FilterChip(
+                        selected = filter == CategoryFilter.Category(category.id),
+                        onClick = { filter = CategoryFilter.Category(category.id) },
+                        label = { Text(category.name) }
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = filter == CategoryFilter.Uncategorized,
+                        onClick = { filter = CategoryFilter.Uncategorized },
+                        label = { Text("Uncategorized") }
+                    )
+                }
+            }
+        }
+
+        item(key = "belongings-header") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "My Belongings (${results.size})",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f)
+                )
+
+                Box {
+                    TextButton(onClick = { sortMenuExpanded = true }) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Sort,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Sort: ${sort.shortLabel}",
+                            maxLines = 1
                         )
                     }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        if (results.isEmpty()) {
-            Text(
-                text = "No belongings found.",
-                modifier = Modifier.padding(vertical = 24.dp)
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                groups.forEach { group ->
-                    item(key = "header-${group.category?.id ?: "none"}") {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = CategoryIcons.icon(
-                                    group.category?.icon ?: "label"
-                                ),
-                                contentDescription = null
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = group.category?.name ?: "Uncategorized",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "(${group.items.size})",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                    DropdownMenu(
+                        expanded = sortMenuExpanded,
+                        onDismissRequest = { sortMenuExpanded = false }
+                    ) {
+                        ItemSort.entries.forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(option.label) },
+                                onClick = {
+                                    sort = option
+                                    sortMenuExpanded = false
+                                }
                             )
                         }
                     }
+                }
+            }
+        }
 
-                    items(group.items, key = { it.item.id }) { entry ->
-                        ItemCard(
-                            item = entry.item,
-                            category = entry.category,
-                            imageStorage = imageStorage,
-                            onClick = { viewedItem = entry.item }
+        if (results.isEmpty()) {
+            item(key = "empty") {
+                Text(
+                    text = "No belongings found.",
+                    modifier = Modifier.padding(vertical = 24.dp)
+                )
+            }
+        } else {
+            groups.forEach { group ->
+                item(key = "header-${group.category?.id ?: "none"}") {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = CategoryIcons.icon(
+                                group.category?.icon ?: "label"
+                            ),
+                            contentDescription = null
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = group.category?.name ?: "Uncategorized",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "(${group.items.size})",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
+
+                items(group.items, key = { it.item.id }) { entry ->
+                    ItemCard(
+                        item = entry.item,
+                        category = entry.category,
+                        imageStorage = imageStorage,
+                        onClick = { viewedItem = entry.item }
+                    )
+                }
+            }
+
+            item(key = "bottom-spacer") {
+                Spacer(modifier = Modifier.height(8.dp))
             }
         }
     }

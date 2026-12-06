@@ -74,31 +74,50 @@ fun StatsDashboard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                StatusPill(
                     text = "${stats.pendingReminders} pending",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    highlighted = false
                 )
-                Text(
-                    text = "•",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
+                StatusPill(
                     text = "${stats.overdueReminders} overdue",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (stats.overdueReminders > 0) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    }
+                    highlighted = stats.overdueReminders > 0
+                )
+                StatusPill(
+                    text = "${stats.lostBelongings} lost",
+                    highlighted = stats.lostBelongings > 0
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun StatusPill(
+    text: String,
+    highlighted: Boolean
+) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = if (highlighted) {
+            MaterialTheme.colorScheme.errorContainer
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        contentColor = if (highlighted) {
+            MaterialTheme.colorScheme.onErrorContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        }
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal
+        )
     }
 }
 
