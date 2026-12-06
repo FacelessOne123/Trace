@@ -1,5 +1,6 @@
 package com.traceback.app.data.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import kotlinx.serialization.Serializable
@@ -23,5 +24,8 @@ data class Item(
 
     val updatedAt: Long = 0L,
 
-    val imagePath: String? = null
+    val imagePath: String? = null,
+
+    @ColumnInfo(defaultValue = "STORED")
+    val status: ItemStatus = ItemStatus.STORED
 )

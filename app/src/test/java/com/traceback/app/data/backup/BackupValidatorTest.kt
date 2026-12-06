@@ -1,6 +1,7 @@
 package com.traceback.app.data.backup
 
 import com.traceback.app.data.entity.Item
+import com.traceback.app.data.entity.ItemStatus
 import com.traceback.app.data.entity.Category
 import com.traceback.app.data.entity.Reminder
 import org.junit.Assert.assertEquals
@@ -67,6 +68,31 @@ class BackupValidatorTest {
         assertEquals(1, valid.backup.items.size)
         assertEquals("New", valid.backup.items.first().name)
         assertTrue(valid.warnings.any { it.contains("duplicate item") })
+    }
+
+    @Test
+    fun itemStatusRoundTripsAndValidates() {
+        val backup = sampleBackup().copy(
+            items = listOf(
+                Item(
+                    id = 1,
+                    name = "Camera",
+                    location = "Shelf",
+                    description = "Lens cap inside bag",
+                    status = ItemStatus.BORROWED
+                )
+            )
+        )
+
+        val restored = TraceBackBackup.fromJson(backup.toJson())
+        assertEquals(ItemStatus.BORROWED, restored.items.first().status)
+
+        val result = BackupValidator.validate(backup.toJson())
+        assertTrue(result is BackupValidator.Result.Valid)
+        assertEquals(
+            ItemStatus.BORROWED,
+            (result as BackupValidator.Result.Valid).backup.items.first().status
+        )
     }
 
     @Test

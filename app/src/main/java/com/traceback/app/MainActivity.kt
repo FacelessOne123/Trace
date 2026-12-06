@@ -33,6 +33,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.traceback.app.data.database.DatabaseProvider
 import com.traceback.app.data.entity.Item
+import com.traceback.app.data.entity.ItemStatus
 import com.traceback.app.data.entity.Category
 import com.traceback.app.data.entity.ItemHistory
 import com.traceback.app.data.entity.NotificationHistory
@@ -51,6 +52,7 @@ import com.traceback.app.ui.ItemSort
 import com.traceback.app.ui.ItemWithCategory
 import com.traceback.app.ui.ImagePreview
 import com.traceback.app.ui.ItemThumbnail
+import com.traceback.app.ui.ItemStatusBadge
 import com.traceback.app.ui.ItemViewerDialog
 import com.traceback.app.ui.PhotoViewerDialog
 import androidx.activity.result.PickVisualMediaRequest
@@ -342,6 +344,7 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
             belongings = belongings,
             categories = categories,
             history = history,
+            reminders = reminders,
             imageStorage = imageStorage,
             onEdit = { item ->
                 selectedItem = item
@@ -423,6 +426,7 @@ fun HomeScreen(
     belongings: List<Item>,
     categories: List<Category>,
     history: List<ItemHistory>,
+    reminders: List<Reminder>,
     imageStorage: ImageStorage,
     onEdit: (Item) -> Unit,
     onDelete: (Item) -> Unit
@@ -595,6 +599,7 @@ fun HomeScreen(
             category = categories.firstOrNull { it.id == item.categoryId },
             imageStorage = imageStorage,
             history = history.filter { it.itemId == item.id },
+            reminders = reminders.filter { it.itemId == item.id },
             onDismiss = { viewedItem = null },
             onEdit = {
                 viewedItem = null
@@ -695,11 +700,15 @@ fun ItemCard(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                Text(
-                    text = category?.name ?: "Uncategorized",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = category?.name ?: "Uncategorized",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    ItemStatusBadge(status = item.status)
+                }
 
                 Text("📍 ${item.location}")
                 Text(
@@ -752,8 +761,13 @@ var selectedCategoryId by rememberSaveable(itemToEdit?.id) {
     mutableStateOf(itemToEdit?.categoryId)
 }
 
+var selectedStatus by rememberSaveable(itemToEdit?.id) {
+    mutableStateOf(itemToEdit?.status ?: ItemStatus.STORED)
+}
+
 var showCategoryPicker by remember { mutableStateOf(false) }
 var showNewCategory by remember { mutableStateOf(false) }
+var statusMenuExpanded by remember { mutableStateOf(false) }
 
 val context = LocalContext.current
 var pendingImageUri by remember { mutableStateOf<Uri?>(null) }
@@ -846,7 +860,7 @@ val selectedCategory = categories.firstOrNull { it.id == selectedCategoryId }
         OutlinedTextField(
             value = description,
             onValueChange = { description = it },
-            label = { Text("Additional Details") },
+            label = { Text("Notes") },
             modifier = Modifier.fillMaxWidth(),
             minLines = 3
         )
@@ -968,6 +982,46 @@ val selectedCategory = categories.firstOrNull { it.id == selectedCategoryId }
             Text(selectedCategory?.name ?: "Uncategorized")
         }
 
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Text(
+            text = "Status",
+            style = MaterialTheme.typography.titleSmall
+        )
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        Box {
+            OutlinedButton(
+                onClick = { statusMenuExpanded = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                ItemStatusBadge(status = selectedStatus)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(selectedStatus.label)
+            }
+            DropdownMenu(
+                expanded = statusMenuExpanded,
+                onDismissRequest = { statusMenuExpanded = false }
+            ) {
+                ItemStatus.entries.forEach { status ->
+                    DropdownMenuItem(
+                        text = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ItemStatusBadge(status = status)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(status.label)
+                            }
+                        },
+                        onClick = {
+                            selectedStatus = status
+                            statusMenuExpanded = false
+                        }
+                    )
+                }
+            }
+        }
+
         Spacer(modifier = Modifier.height(24.dp))
 
         Button(
@@ -981,7 +1035,8 @@ val selectedCategory = categories.firstOrNull { it.id == selectedCategoryId }
             categoryId = selectedCategoryId,
             createdAt = itemToEdit?.createdAt ?: System.currentTimeMillis(),
             updatedAt = itemToEdit?.updatedAt ?: 0L,
-            imagePath = existingImagePath
+            imagePath = existingImagePath,
+            status = selectedStatus
 ),
                     pendingImageUri,
                     removeImage,

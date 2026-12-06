@@ -48,6 +48,7 @@ import androidx.core.view.WindowCompat
 import com.traceback.app.data.entity.Category
 import com.traceback.app.data.entity.Item
 import com.traceback.app.data.entity.ItemHistory
+import com.traceback.app.data.entity.Reminder
 import com.traceback.app.data.image.ImageStorage
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -69,6 +70,7 @@ fun ItemViewerDialog(
     category: Category?,
     imageStorage: ImageStorage,
     history: List<ItemHistory>,
+    reminders: List<Reminder>,
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
@@ -81,6 +83,13 @@ fun ItemViewerDialog(
 
     val timeline = remember(item, history) {
         ItemTimeline.events(item, history)
+    }
+
+    val relatedReminders = remember(reminders) {
+        reminders.sortedWith(
+            compareBy<Reminder> { it.isCompleted }
+                .thenBy { it.reminderTime }
+        )
     }
 
     Dialog(
@@ -180,8 +189,10 @@ fun ItemViewerDialog(
                         Text(
                             text = category?.name ?: "Uncategorized",
                             color = Color.White,
-                            style = MaterialTheme.typography.labelLarge
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.weight(1f)
                         )
+                        ItemStatusBadgeOnDark(status = item.status)
                     }
 
                     Spacer(modifier = Modifier.height(6.dp))
@@ -193,14 +204,20 @@ fun ItemViewerDialog(
                         fontWeight = FontWeight.SemiBold
                     )
 
-                    if (item.description.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = item.description,
-                            color = PanelSecondaryText,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Text(
+                        text = "Notes",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = item.description.ifBlank { "No notes added." },
+                        color = PanelSecondaryText,
+                        style = MaterialTheme.typography.bodySmall
+                    )
 
                     Spacer(modifier = Modifier.height(10.dp))
 
@@ -209,6 +226,33 @@ fun ItemViewerDialog(
                         color = PanelMutedText,
                         style = MaterialTheme.typography.labelSmall
                     )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    HorizontalDivider(color = TimelineLine)
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Text(
+                        text = "Related reminders",
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    if (relatedReminders.isEmpty()) {
+                        Text(
+                            text = "No reminders linked to this item.",
+                            color = PanelMutedText,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    } else {
+                        relatedReminders.forEach { reminder ->
+                            RelatedReminderRow(reminder)
+                        }
+                    }
 
                     Spacer(modifier = Modifier.height(12.dp))
 
@@ -273,6 +317,48 @@ fun ItemViewerDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RelatedReminderRow(reminder: Reminder) {
+    val isOverdue = !reminder.isCompleted && reminder.reminderTime < System.currentTimeMillis()
+    val status = when {
+        reminder.isCompleted -> "Completed"
+        isOverdue -> "Overdue"
+        else -> "Pending"
+    }
+    val statusColor = when {
+        reminder.isCompleted -> Color(0xFFB9F6CA)
+        isOverdue -> DangerColor
+        else -> PanelSecondaryText
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = reminder.title,
+                color = Color.White,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = formatTimestamp(reminder.reminderTime),
+                color = PanelMutedText,
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+        Text(
+            text = status,
+            color = statusColor,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold
+        )
     }
 }
 

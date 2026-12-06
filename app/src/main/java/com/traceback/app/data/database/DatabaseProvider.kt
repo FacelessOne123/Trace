@@ -94,6 +94,14 @@ object DatabaseProvider {
         }
     }
 
+    private val MIGRATION_6_7 = object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "ALTER TABLE `items` ADD COLUMN `status` TEXT NOT NULL DEFAULT 'STORED'"
+            )
+        }
+    }
+
     private fun seedDefaultCategories(db: SupportSQLiteDatabase) {
         val now = System.currentTimeMillis()
         val defaults = listOf(
@@ -125,7 +133,7 @@ object DatabaseProvider {
                 TraceBackDatabase::class.java,
                 "traceback_database"
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .addCallback(seedCallback)
                 .build()
 
