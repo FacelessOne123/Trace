@@ -55,10 +55,13 @@ import com.traceback.app.ui.ItemThumbnail
 import com.traceback.app.ui.ItemStatusBadge
 import com.traceback.app.ui.ItemViewerDialog
 import com.traceback.app.ui.PhotoViewerDialog
+import com.traceback.app.ui.StatsDashboard
+import com.traceback.app.ui.DashboardStats
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
@@ -456,6 +459,7 @@ fun HomeScreen(
         sort = sort
     )
     val groups = ItemQuery.group(results)
+    val dashboardStats = DashboardStats.from(belongings, reminders)
 
     Column(
         modifier = Modifier
@@ -473,6 +477,10 @@ fun HomeScreen(
             text = "Never forget where you put your things.",
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        StatsDashboard(stats = dashboardStats)
 
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -512,35 +520,47 @@ fun HomeScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(4.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "My Belongings (${results.size})",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                modifier = Modifier.weight(1f)
+            )
 
-        Box {
-            TextButton(onClick = { sortMenuExpanded = true }) {
-                Text("Sort: ${sort.label}")
-            }
-            DropdownMenu(
-                expanded = sortMenuExpanded,
-                onDismissRequest = { sortMenuExpanded = false }
-            ) {
-                ItemSort.entries.forEach { option ->
-                    DropdownMenuItem(
-                        text = { Text(option.label) },
-                        onClick = {
-                            sort = option
-                            sortMenuExpanded = false
-                        }
+            Box {
+                TextButton(onClick = { sortMenuExpanded = true }) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Sort,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
                     )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Sort: ${sort.shortLabel}",
+                        maxLines = 1
+                    )
+                }
+                DropdownMenu(
+                    expanded = sortMenuExpanded,
+                    onDismissRequest = { sortMenuExpanded = false }
+                ) {
+                    ItemSort.entries.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(option.label) },
+                            onClick = {
+                                sort = option
+                                sortMenuExpanded = false
+                            }
+                        )
+                    }
                 }
             }
         }
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        Text(
-            text = "My Belongings (${results.size})",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold
-        )
 
         Spacer(modifier = Modifier.height(12.dp))
 

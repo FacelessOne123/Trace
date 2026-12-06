@@ -4,13 +4,13 @@ import com.traceback.app.data.entity.Category
 import com.traceback.app.data.entity.Item
 
 /** Sorting options offered on the Home screen. */
-enum class ItemSort(val label: String) {
-    NAME_ASC("Name (A–Z)"),
-    NAME_DESC("Name (Z–A)"),
-    ADDED_NEWEST("Date added (newest)"),
-    ADDED_OLDEST("Date added (oldest)"),
-    UPDATED_NEWEST("Last updated (newest)"),
-    UPDATED_OLDEST("Last updated (oldest)")
+enum class ItemSort(val label: String, val shortLabel: String) {
+    NAME_ASC("Name (A–Z)", "A–Z"),
+    NAME_DESC("Name (Z–A)", "Z–A"),
+    ADDED_NEWEST("Date added (newest)", "Newest"),
+    ADDED_OLDEST("Date added (oldest)", "Oldest"),
+    UPDATED_NEWEST("Last updated (newest)", "Updated ↓"),
+    UPDATED_OLDEST("Last updated (oldest)", "Updated ↑")
 }
 
 /** Category filter selection on the Home screen. */
