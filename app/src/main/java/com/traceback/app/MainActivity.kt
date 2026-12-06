@@ -52,10 +52,13 @@ import com.traceback.app.ui.ItemWithCategory
 import com.traceback.app.ui.ImagePreview
 import com.traceback.app.ui.ItemThumbnail
 import com.traceback.app.ui.ItemViewerDialog
+import com.traceback.app.ui.PhotoViewerDialog
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -64,6 +67,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.traceback.app.data.entity.Reminder
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -336,6 +341,7 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
         "Home" -> HomeScreen(
             belongings = belongings,
             categories = categories,
+            history = history,
             imageStorage = imageStorage,
             onEdit = { item ->
                 selectedItem = item
@@ -416,6 +422,7 @@ fun TraceBackApp(itemViewModel: ItemViewModel) {
 fun HomeScreen(
     belongings: List<Item>,
     categories: List<Category>,
+    history: List<ItemHistory>,
     imageStorage: ImageStorage,
     onEdit: (Item) -> Unit,
     onDelete: (Item) -> Unit
@@ -587,6 +594,7 @@ fun HomeScreen(
             item = item,
             category = categories.firstOrNull { it.id == item.categoryId },
             imageStorage = imageStorage,
+            history = history.filter { it.itemId == item.id },
             onDismiss = { viewedItem = null },
             onEdit = {
                 viewedItem = null
@@ -698,6 +706,20 @@ fun ItemCard(
                     text = item.description,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
+                if (item.updatedAt > 0L) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Last updated ${
+                            SimpleDateFormat(
+                                "MMM dd, yyyy",
+                                Locale.getDefault()
+                            ).format(Date(item.updatedAt))
+                        }",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
@@ -738,6 +760,7 @@ var pendingImageUri by remember { mutableStateOf<Uri?>(null) }
 var removeImage by remember { mutableStateOf(false) }
 var pendingCaptureFile by remember { mutableStateOf<File?>(null) }
 var captureTargetFile by remember { mutableStateOf<File?>(null) }
+var showFullPhoto by remember { mutableStateOf(false) }
 val existingImagePath = itemToEdit?.imagePath
 
 val imagePicker = rememberLauncherForActivityResult(
@@ -840,12 +863,18 @@ val selectedCategory = categories.firstOrNull { it.id == selectedCategoryId }
         if (previewBitmap != null) {
             Image(
                 bitmap = previewBitmap,
-                contentDescription = null,
+                contentDescription = "Item photo preview",
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(180.dp)
-                    .clip(RoundedCornerShape(12.dp)),
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { showFullPhoto = true },
                 contentScale = ContentScale.Crop
+            )
+            Text(
+                text = "Tap photo to view full size",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(8.dp))
         }
@@ -990,6 +1019,14 @@ val selectedCategory = categories.firstOrNull { it.id == selectedCategoryId }
                 onCreateCategory(newName.trim(), icon)
                 showNewCategory = false
             }
+        )
+    }
+
+    if (showFullPhoto && previewBitmap != null) {
+        PhotoViewerDialog(
+            bitmap = previewBitmap,
+            title = name.ifBlank { "Item photo" },
+            onDismiss = { showFullPhoto = false }
         )
     }
 }
@@ -2480,6 +2517,10 @@ fun ReminderScreen(
     mutableStateOf(false)
 }
 
+    var photoPreviewItem by remember {
+        mutableStateOf<Item?>(null)
+    }
+
     var reminderToDelete by remember {
     mutableStateOf<Reminder?>(null)
 }
@@ -2937,118 +2978,286 @@ fun ReminderScreen(
         val linkedItem = belongings.firstOrNull {
             it.id == actionReminder.itemId
         }
+        val statusText = when {
+            actionReminder.isCompleted -> "Completed"
+            actionReminder.isOverdue() -> "Overdue"
+            else -> "Pending"
+        }
+        val statusColors = when {
+            actionReminder.isCompleted ->
+                MaterialTheme.colorScheme.primaryContainer to
+                    MaterialTheme.colorScheme.onPrimaryContainer
+            actionReminder.isOverdue() ->
+                MaterialTheme.colorScheme.errorContainer to
+                    MaterialTheme.colorScheme.onErrorContainer
+            else ->
+                MaterialTheme.colorScheme.secondaryContainer to
+                    MaterialTheme.colorScheme.onSecondaryContainer
+        }
 
-        AlertDialog(
-            onDismissRequest = { selectedReminderForAction = null },
-            title = { Text(actionReminder.title) },
-            text = {
-                Column {
-                    Text(
-                        text = SimpleDateFormat(
-                            "EEE, MMM dd, yyyy • hh:mm a",
-                            Locale.getDefault()
-                        ).format(Date(actionReminder.reminderTime)),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Status: " + when {
-                            actionReminder.isCompleted -> "Completed"
-                            actionReminder.isOverdue() -> "Overdue"
-                            else -> "Pending"
-                        },
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    if (linkedItem != null) {
+        Dialog(
+            onDismissRequest = { selectedReminderForAction = null }
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .heightIn(max = 600.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Reminder details",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = actionReminder.title,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        IconButton(onClick = { selectedReminderForAction = null }) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close reminder details"
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            shape = RoundedCornerShape(8.dp)
+                            color = statusColors.first,
+                            contentColor = statusColors.second,
+                            shape = RoundedCornerShape(50)
                         ) {
-                            Row(
+                            Text(
+                                text = statusText,
                                 modifier = Modifier.padding(
-                                    horizontal = 8.dp,
+                                    horizontal = 10.dp,
                                     vertical = 4.dp
                                 ),
-                                verticalAlignment = Alignment.CenterVertically
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = SimpleDateFormat(
+                                "EEE, MMM dd, yyyy • hh:mm a",
+                                Locale.getDefault()
+                            ).format(Date(actionReminder.reminderTime)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        Text(
+                            text = "Linked belonging",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        if (linkedItem != null) {
+                            val hasPhoto = !linkedItem.imagePath.isNullOrBlank()
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(
+                                            if (hasPhoto) {
+                                                Modifier.clickable {
+                                                    photoPreviewItem = linkedItem
+                                                }
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .padding(10.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    if (hasPhoto) {
+                                        ItemThumbnail(
+                                            imagePath = linkedItem.imagePath,
+                                            imageStorage = imageStorage,
+                                            size = 96.dp,
+                                            contentDescription = linkedItem.name
+                                        )
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                    } else {
+                                        Icon(
+                                            imageVector = CategoryIcons.icon("label"),
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                    }
+
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = linkedItem.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = linkedItem.location,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        if (linkedItem.description.isNotBlank()) {
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                text = linkedItem.description,
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                        if (hasPhoto) {
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Text(
+                                                text = "Tap photo to view",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            Text(
+                                text = "Location",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = linkedItem.location,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Text(
+                                text = "Notes",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = linkedItem.description.ifBlank { "No notes" },
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        } else {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = "🔗 ${linkedItem.name}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold
+                                    text = "General reminder — no belonging linked.",
+                                    modifier = Modifier.padding(12.dp),
+                                    style = MaterialTheme.typography.bodyMedium
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.height(6.dp))
-                    } else {
-                        Text(
-                            text = "Belonging: General reminder",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
                     }
-                    Text(
-                        text = "Location: ${linkedItem?.location ?: "—"}",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Text(
-                        text = "Description: ${linkedItem?.description ?: "—"}",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
-            },
-            confirmButton = {
-                Row {
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
                     if (!actionReminder.isCompleted) {
-                        TextButton(
+                        Button(
                             onClick = {
                                 onToggleComplete(actionReminder)
                                 selectedReminderForAction = null
-                            }
+                            },
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Done")
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Mark as done")
                         }
+                        Spacer(modifier = Modifier.height(8.dp))
                     }
-                    TextButton(
-                        onClick = {
-                            title = actionReminder.title
-                            selectedItemId = actionReminder.itemId
-                            selectedDate = utcMidnightOfLocalDate(actionReminder.reminderTime)
-                            val calendar = Calendar.getInstance().apply {
-                                timeInMillis = actionReminder.reminderTime
-                            }
-                            selectedHour = calendar.get(Calendar.HOUR_OF_DAY)
-                            selectedMinute = calendar.get(Calendar.MINUTE)
-                            dateState.selectedDateMillis = selectedDate
-                            timeState.hour = selectedHour
-                            timeState.minute = selectedMinute
-                            editingReminder = actionReminder
-                            selectedReminderForAction = null
-                            showReminderForm = true
-                        }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Edit")
-                    }
-                }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(
-                        onClick = {
-                            reminderToDelete = actionReminder
-                            selectedReminderForAction = null
+                        OutlinedButton(
+                            onClick = {
+                                title = actionReminder.title
+                                selectedItemId = actionReminder.itemId
+                                selectedDate = utcMidnightOfLocalDate(actionReminder.reminderTime)
+                                val calendar = Calendar.getInstance().apply {
+                                    timeInMillis = actionReminder.reminderTime
+                                }
+                                selectedHour = calendar.get(Calendar.HOUR_OF_DAY)
+                                selectedMinute = calendar.get(Calendar.MINUTE)
+                                dateState.selectedDateMillis = selectedDate
+                                timeState.hour = selectedHour
+                                timeState.minute = selectedMinute
+                                editingReminder = actionReminder
+                                selectedReminderForAction = null
+                                showReminderForm = true
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Edit")
                         }
-                    ) {
-                        Text("Delete", color = MaterialTheme.colorScheme.error)
-                    }
-                    TextButton(onClick = { selectedReminderForAction = null }) {
-                        Text("Close")
+
+                        OutlinedButton(
+                            onClick = {
+                                reminderToDelete = actionReminder
+                                selectedReminderForAction = null
+                            },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error
+                            )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Delete")
+                        }
                     }
                 }
             }
-        )
+        }
     }
 
     if (showReminderForm) {
@@ -3069,41 +3278,75 @@ fun ReminderScreen(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
+                    val selectedItem = belongings.firstOrNull {
+                        it.id == selectedItemId
+                    }
+
                     OutlinedButton(
                         onClick = { showItemPicker = true },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        val selectedItem = belongings.firstOrNull {
-                            it.id == selectedItemId
-                        }
+                        Text(
+                            selectedItem?.name ?: "Link to a belonging (Optional)"
+                        )
+                    }
 
-                        if (selectedItem != null && !selectedItem.imagePath.isNullOrBlank()) {
+                    if (selectedItem != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            val hasPhoto = !selectedItem.imagePath.isNullOrBlank()
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (hasPhoto) {
+                                            Modifier.clickable {
+                                                photoPreviewItem = selectedItem
+                                            }
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .padding(10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                ItemThumbnail(
-                                    imagePath = selectedItem.imagePath,
-                                    imageStorage = imageStorage,
-                                    size = 40.dp,
-                                    cornerRadius = 8.dp,
-                                    contentDescription = selectedItem.name,
-                                    maxSizePx = 160
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
+                                if (hasPhoto) {
+                                    ItemThumbnail(
+                                        imagePath = selectedItem.imagePath,
+                                        imageStorage = imageStorage,
+                                        size = 56.dp,
+                                        cornerRadius = 10.dp,
+                                        contentDescription = selectedItem.name,
+                                        maxSizePx = 256
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                }
+
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(selectedItem.name)
+                                    Text(
+                                        text = selectedItem.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                     Text(
                                         text = selectedItem.location,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    if (hasPhoto) {
+                                        Text(
+                                            text = "Tap photo to view",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
                                 }
                             }
-                        } else {
-                            Text(
-                                selectedItem?.name ?: "Link to a belonging (Optional)"
-                            )
                         }
                     }
 
@@ -3315,6 +3558,17 @@ fun ReminderScreen(
                 }
             }
         )
+    }
+
+    photoPreviewItem?.let { item ->
+        if (!item.imagePath.isNullOrBlank()) {
+            PhotoViewerDialog(
+                imagePath = item.imagePath,
+                imageStorage = imageStorage,
+                title = item.name,
+                onDismiss = { photoPreviewItem = null }
+            )
+        }
     }
 }
 
